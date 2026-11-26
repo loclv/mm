@@ -27,6 +27,8 @@ When run in standard mode (`mm`), the CLI inspects local repository changes via 
 - **Format Toggle**:
   - Conventional Commits enabled by default (`feat: ...`).
   - Can be switched to plain human-readable messages via `"conventionalCommits": false` in `mm.json`.
+- **Diff Comments**:
+  - Added code comments from the diff are appended to the generated commit message body (capped at 256 characters).
 
 ---
 

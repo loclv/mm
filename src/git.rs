@@ -508,9 +508,23 @@ pub fn parse_name_status_text<'a>(text: &'a str) -> Result<Vec<FileChange<'a>>, 
 /// exceeds that limit.
 pub fn extract_diff_comments(diff: &str) -> String {
     let mut comments: Vec<String> = Vec::new();
+    let mut current_file: Option<&str> = None;
 
     for line in diff.lines() {
-        if !line.starts_with('+') || line.starts_with("+++") {
+        if line.starts_with("+++") {
+            // Track the file the following added lines belong to so comment
+            // detection can stay language-aware (e.g. skip markdown headings).
+            current_file = line
+                .strip_prefix("+++ ")
+                .map(|rest| rest.trim())
+                .map(|rest| rest.strip_prefix("b/").unwrap_or(rest));
+            if current_file == Some("/dev/null") {
+                current_file = None;
+            }
+            continue;
+        }
+
+        if !line.starts_with('+') {
             continue;
         }
 
@@ -519,7 +533,7 @@ pub fn extract_diff_comments(diff: &str) -> String {
             continue;
         }
 
-        if is_diff_comment(content) {
+        if is_diff_comment(content, current_file) {
             comments.push(content.to_string());
         }
     }
@@ -536,7 +550,19 @@ pub fn extract_diff_comments(diff: &str) -> String {
 }
 
 /// Whether an added diff line is a comment.
-fn is_diff_comment(line: &str) -> bool {
+fn is_diff_comment(line: &str, file: Option<&str>) -> bool {
+    let is_markdown = file
+        .map(|p| {
+            let lower = p.to_ascii_lowercase();
+            lower.ends_with(".md") || lower.ends_with(".markdown")
+        })
+        .unwrap_or(false);
+
+    if is_markdown {
+        // In Markdown, `#`/`*` are headings/lists, not code comments.
+        return line.starts_with("<!--");
+    }
+
     line.starts_with("//")
         || line.starts_with('#')
         || line.starts_with("/*")

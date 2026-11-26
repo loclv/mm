@@ -1,7 +1,7 @@
 class Mm < Formula
   desc "Generate a Conventional Commit message from Git changes and commit it"
   homepage "https://github.com/loclv/mm"
-  version "0.2.10"
+  version "0.2.11"
   license "MIT"
 
   on_macos do

@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 0.2.11 - 2026-11-26
+
+- Append added code comments from `git diff` to the auto-generated commit message body (capped at 256 characters).
+- Use `memmem` for substring scans in chat URL/path sanitization.
+- Fix cargo-binstall packaging: use `tgz` package format.
+- Document cargo-binstall `--git` form (crate is not published to crates.io).
+
 ## 0.2.10 - 2026-11-25
 
 - Add Devin CLI SQLite session support (`sessions.db`) for `--devin` / `--codeium`.

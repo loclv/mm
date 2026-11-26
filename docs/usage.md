@@ -174,6 +174,9 @@ by default:
 An existing type prefix supplied with `--message` wins over the generated type;
 an existing description is appended after the generated description.
 
+When generating automatically, added code comments from the diff are appended to
+the message body (truncated to 256 characters with `...` when longer).
+
 ### Configuration with `mm.json`
 
 Add `mm.json` to the project (or a parent directory up to `$HOME`) to configure project options:
