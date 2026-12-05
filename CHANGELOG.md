@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 0.2.13 - 2026-12-05
+
+- Stop imposing an implicit 100-character header limit when a commitlint config `extends` a conventional preset; `header-max-length` now applies only when the configuration sets it explicitly.
+
 ## 0.2.12 - 2026-12-04
 
 - Long option names may omit the leading `--`: `mm codex`, `mm print`, `mm staged`, `mm message 'fix: x'`, and `mm codex-session ses_123` work like their dashed forms. Assistant names (`opencode`, `agy`, `antigravity`, `claude`, `codex`, `devin`, `codeium`, `freebuff`, `codebuff`) select a chat source positionally.
