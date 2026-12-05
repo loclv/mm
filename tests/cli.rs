@@ -473,6 +473,23 @@ fn honours_conventional_extends_in_commitlintrc_json() {
 }
 
 #[test]
+fn conventional_extends_does_not_limit_header_length() {
+    let repo = Repo::new();
+    repo.write(".commitlintrc.json", r#"{ "extends": ["conventional"] }"#);
+
+    let long_name = format!("src/{}.rs", "a".repeat(110));
+    repo.write(&long_name, "pub fn f() {}\n");
+    repo.git(&["add", &long_name]);
+
+    let output = repo.mm(&["--print"]);
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    let header = stdout(&output);
+    assert!(header.chars().count() > 100, "{header}");
+    assert!(!header.ends_with("..."), "{header}");
+}
+
+#[test]
 fn honours_yaml_configuration() {
     let repo = Repo::new();
     repo.write(

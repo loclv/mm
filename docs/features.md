@@ -95,6 +95,7 @@ When working across multiple repositories simultaneously in real time, `mm` accu
   - `type-case`, `scope-case`, `subject-case`: Applies lowercase, uppercase, or sentence-case rules.
   - `header-max-length` & `subject-max-length`: Truncates subjects safely at word boundaries.
   - `header-full-stop`: Ensures headers omit or include trailing periods per configuration.
+- Only configured rules apply: `extends`-ing a conventional preset supplies type/case defaults but does not impose a header length cap unless `header-max-length` is set.
 
 ## 6. Flexible Configuration (`mm.json`)
 

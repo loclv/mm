@@ -271,6 +271,10 @@ enums/case, type/scope presence, type/header/subject length, and trailing full
 stops. Rules for bodies, footers, and trailers are not applied to generated
 messages because `mm` writes only a one-line header. In chat modes (`--chat`, `--opencode`, `--agy`, `--claude`, `--codex`, `--devin`, and `--freebuff`), `mm` applies header shaping rules (type prefix, casing, length, and trailing full stop removal) to the subject line, while copying the assistant body intact.
 
+Length limits apply only when the configuration sets `header-max-length` or
+`subject-max-length` itself; `extends`-ing a conventional preset alone does not
+cap the header length.
+
 Use an explicit config with:
 
 ```sh

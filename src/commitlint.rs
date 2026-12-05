@@ -128,7 +128,6 @@ fn merge_conventional_base(mut policy: Policy) -> Policy {
         ]),
         type_case: Some(Case::Lower),
         type_required: true,
-        header_max_length: Some(100),
         strip_full_stop: Some(".".to_string()),
         ..Policy::default()
     };
@@ -141,9 +140,6 @@ fn merge_conventional_base(mut policy: Policy) -> Policy {
     }
     if !policy.type_forbidden && !policy.type_required {
         policy.type_required = base.type_required;
-    }
-    if policy.header_max_length.is_none() {
-        policy.header_max_length = base.header_max_length;
     }
     if policy.strip_full_stop.is_none() {
         policy.strip_full_stop = base.strip_full_stop;
@@ -990,6 +986,9 @@ mod tests {
         );
         assert!(config.policy.types.is_some());
         assert!(config.policy.types.unwrap().contains(&"feat".to_string()));
+        // No implicit length cap: only an explicit `header-max-length` rule
+        // limits the header.
+        assert_eq!(config.policy.header_max_length, None);
     }
 
     #[test]
