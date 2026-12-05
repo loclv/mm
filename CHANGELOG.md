@@ -1,5 +1,12 @@
 # CHANGELOG
 
+## 0.2.12 - 2026-12-04
+
+- Long option names may omit the leading `--`: `mm codex`, `mm print`, `mm staged`, `mm message 'fix: x'`, and `mm codex-session ses_123` work like their dashed forms. Assistant names (`opencode`, `agy`, `antigravity`, `claude`, `codex`, `devin`, `codeium`, `freebuff`, `codebuff`) select a chat source positionally.
+- Add `--json` to print the message as JSON (`type`, `scope`, `subject`, `body`, `files`) without committing; implies `--print`.
+- Append a first-path hint to counted summaries, e.g. `chore: update 5 files, path: src/main.rs...`.
+- Offer bare option names in bash/zsh/fish completions, kept in sync with the parser by a test.
+
 ## 0.2.11 - 2026-11-26
 
 - Append added code comments from `git diff` to the auto-generated commit message body (capped at 256 characters).

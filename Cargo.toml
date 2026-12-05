@@ -1,6 +1,6 @@
 [package]
 name = "mm"
-version = "0.2.11"
+version = "0.2.12"
 edition = "2024"
 description = "Generate a Conventional Commit message from Git changes and commit it"
 license = "MIT"
