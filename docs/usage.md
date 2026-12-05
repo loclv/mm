@@ -82,9 +82,11 @@ mm # generate and commit
 | `-a`, `--add` | Stage all changes, including untracked files, then commit |
 | `-e`, `--edit` | Open the generated message in Git's editor before committing |
 | `-p`, `--print` | Print the message and exit; never commit |
+| `--json` | Print the message as JSON (`type`, `scope`, `subject`, `body`, `files`) and exit; never commit (implies `--print`) |
 | `-d`, `--dry-run` | Alias for `--print` |
 | `-m`, `--message <MSG>` | Merge the generated description with an existing message, or override the chat subject |
 | `--chat` | Copy the chat title and last message (OpenCode, Antigravity, Claude Code, Codex, Devin, or Freebuff) |
+| Any long option without `--` | Long option names may omit the leading `--`, e.g. `mm print`, `mm staged`, `mm message 'fix: x'`, or `mm codex-session ses_123` |
 | `--chat-session <ID>` | Use a specific session ID or transcript path; implies `--chat` |
 | `-os` | Choose one of the five most recent OpenCode sessions in the current project |
 | `-o`, `--opencode` | Copy the OpenCode session title and last message; implies `--chat` |
@@ -163,7 +165,7 @@ by default:
   `chore: delete old.txt`, or `chore: rename a.rs to b.rs`.
 - Two to four files: names are listed grouped by action, for example
   `chore: update src/main.rs and src/lib.rs` or `docs: update guide.md and create api.md`.
-- Five or more files: counts are used, for example `chore: update 5 files`.
+- Five or more files: counts are used with a hint to the first changed path, for example `chore: update 5 files, path: src/main.rs...`.
 - Types come from the path: docs, tests, CI, dependencies (`build(deps)`), build
   files, and configuration (`chore`).
 - A new file with no other match is a `feat`.
@@ -222,6 +224,7 @@ mm --opencode --print # preview message from the current OpenCode session
 mm --agy --print # preview message from the latest Antigravity log
 mm --claude --print # preview message from the latest Claude Code log
 mm --codex --print # preview message from the latest Codex log
+mm codex --print # same as `mm --codex --print`
 mm --devin --print # preview message from the latest Devin / Cascade log
 mm --freebuff --print # preview message from the latest Freebuff / Codebuff log
 mm --freebuff # commit using the latest Freebuff / Codebuff log
@@ -278,6 +281,7 @@ mm --config path/to/commitlint.config.js --print
 
 ```sh
 mm -p # preview without committing
+mm --json # preview as JSON for scripts and CI checks
 mm -a # include untracked files, then commit
 mm -s # commit only what is already staged
 mm -e # review the message in an editor

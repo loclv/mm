@@ -95,13 +95,22 @@ fn format_one(action: &str, count: usize) -> String {
 }
 
 /// Describe changes using counts for each action.
+///
+/// A counted summary cannot name every file, so the first changed path is
+/// appended as a hint, e.g. `update 5 files, path: src/main.rs...`.
 pub fn count_files_desc(changes: &[FileChange]) -> String {
     let messages: Vec<String> = count_by_action(changes)
         .iter()
         .map(|(action, count)| format_one(action, *count))
         .collect();
 
-    join(&messages)
+    let mut description = join(&messages);
+
+    if let Some(first) = changes.first() {
+        description = format!("{description}, path: {}...", friendly_file(&first.from));
+    }
+
+    description
 }
 
 /// Describe several changes by listing their names.
@@ -223,7 +232,7 @@ mod tests {
 
         assert_eq!(
             count_files_desc(&changes),
-            "update 1 file and create 1 file"
+            "update 1 file and create 1 file, path: src/main.rs..."
         );
     }
 
@@ -263,13 +272,16 @@ mod tests {
 
         assert_eq!(
             count_files_desc(&changes),
-            "move 1 file, rename 1 file and move and rename 1 file"
+            "move 1 file, rename 1 file and move and rename 1 file, path: a/foo.rs..."
         );
     }
 
     #[test]
     fn uses_empty_action_for_unknown_status() {
         // A lookup error in `one_change` is surfaced, but counts stay readable.
-        assert_eq!(count_files_desc(&[change('?', "foo.rs", "")]), "? 1 file");
+        assert_eq!(
+            count_files_desc(&[change('?', "foo.rs", "")]),
+            "? 1 file, path: foo.rs..."
+        );
     }
 }

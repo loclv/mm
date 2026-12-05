@@ -487,6 +487,69 @@ pub fn format_chat_header(subject: &str, changes: &[FileChange], policy: &Policy
     policy.fit(&header)
 }
 
+/// Split a Conventional Commit header into `(type, scope, subject)`.
+///
+/// Returns `(None, None, header)` when the header has no `type:` or
+/// `type(scope):` prefix, which is the case for plain (non-conventional)
+/// messages.
+fn split_header(header: &str) -> (Option<String>, Option<String>, String) {
+    let Some((prefix, rest)) = header.split_once(": ") else {
+        return (None, None, header.to_string());
+    };
+    let prefix = prefix.strip_suffix('!').unwrap_or(prefix);
+
+    let (name, scope) = match prefix.split_once('(') {
+        Some((name, scope)) => {
+            let Some(scope) = scope.strip_suffix(')') else {
+                return (None, None, header.to_string());
+            };
+            if scope.is_empty() || scope.contains(['(', ')']) {
+                return (None, None, header.to_string());
+            }
+            (name, Some(scope.to_string()))
+        }
+        None => (prefix, None),
+    };
+
+    // Conventional types are lowercase; rejecting anything else keeps plain
+    // messages such as `Note: remember this` from being misparsed.
+    if name.is_empty()
+        || !name
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '-' | '!' | '/'))
+    {
+        return (None, None, header.to_string());
+    }
+
+    (Some(name.to_string()), scope, rest.to_string())
+}
+
+/// Serialize a generated message and its changed paths as JSON for
+/// machine-readable output (`--json`).
+pub fn message_json(message: &str, files: &[FileChange]) -> String {
+    let (header, body) = message.split_once("\n\n").unwrap_or((message, ""));
+    let (ty, scope, subject) = split_header(header);
+    let paths: Vec<&str> = files
+        .iter()
+        .map(|change| {
+            if change.to.is_empty() {
+                change.from.as_ref()
+            } else {
+                change.to.as_ref()
+            }
+        })
+        .collect();
+
+    serde_json::json!({
+        "type": ty,
+        "scope": scope,
+        "subject": subject,
+        "body": body,
+        "files": paths,
+    })
+    .to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -585,7 +648,7 @@ mod tests {
 
         assert_eq!(
             generate_msg(&changes, None).unwrap(),
-            "chore: update 5 files"
+            "chore: update 5 files, path: src/file0.rs..."
         );
     }
 
@@ -600,9 +663,12 @@ mod tests {
 
         assert_eq!(
             generate_msg(&created, None).unwrap(),
-            "feat: create 5 files"
+            "feat: create 5 files, path: src/file0.rs..."
         );
-        assert_eq!(generate_msg(&docs, None).unwrap(), "docs: update 5 files");
+        assert_eq!(
+            generate_msg(&docs, None).unwrap(),
+            "docs: update 5 files, path: docs/doc0.md..."
+        );
     }
 
     #[test]
@@ -833,5 +899,85 @@ mod tests {
         assert!(!includes_feat_keyword("address issue in parser"));
         assert!(!includes_feat_keyword("fix bug in login"));
         assert!(!includes_feat_keyword("update README.md"));
+    }
+
+    #[test]
+    fn serializes_a_conventional_message_as_json() {
+        let changes = [
+            FileChange::new('M', "src/main.rs".to_string(), "".to_string()),
+            FileChange::new('A', "docs/guide.md".to_string(), "".to_string()),
+        ];
+
+        let json: serde_json::Value = serde_json::from_str(&message_json(
+            "feat(core): add retry logic\n\nRetries failed requests.",
+            &changes,
+        ))
+        .unwrap();
+
+        assert_eq!(json["type"], "feat");
+        assert_eq!(json["scope"], "core");
+        assert_eq!(json["subject"], "add retry logic");
+        assert_eq!(json["body"], "Retries failed requests.");
+        assert_eq!(
+            json["files"],
+            serde_json::json!(["src/main.rs", "docs/guide.md"])
+        );
+    }
+
+    #[test]
+    fn serializes_a_plain_message_as_json() {
+        let changes = [FileChange::new(
+            'M',
+            "README.md".to_string(),
+            "".to_string(),
+        )];
+
+        let json: serde_json::Value =
+            serde_json::from_str(&message_json("update README.md", &changes)).unwrap();
+
+        assert_eq!(json["type"], serde_json::Value::Null);
+        assert_eq!(json["scope"], serde_json::Value::Null);
+        assert_eq!(json["subject"], "update README.md");
+        assert_eq!(json["body"], "");
+        assert_eq!(json["files"], serde_json::json!(["README.md"]));
+    }
+
+    #[test]
+    fn json_uses_the_rename_destination_path() {
+        let changes = [FileChange::new(
+            'R',
+            "src/old.rs".to_string(),
+            "src/new.rs".to_string(),
+        )];
+
+        let json: serde_json::Value =
+            serde_json::from_str(&message_json("chore: rename old.rs to new.rs", &changes))
+                .unwrap();
+
+        assert_eq!(json["files"], serde_json::json!(["src/new.rs"]));
+    }
+
+    #[test]
+    fn split_header_rejects_non_conventional_prefixes() {
+        assert_eq!(
+            split_header("Note: remember this"),
+            (None, None, "Note: remember this".to_string())
+        );
+        assert_eq!(
+            split_header("JIRA-1: fix login"),
+            (None, None, "JIRA-1: fix login".to_string())
+        );
+        assert_eq!(
+            split_header("feat!: drop support"),
+            (Some("feat".to_string()), None, "drop support".to_string())
+        );
+        assert_eq!(
+            split_header("build(deps): bump serde"),
+            (
+                Some("build".to_string()),
+                Some("deps".to_string()),
+                "bump serde".to_string()
+            )
+        );
     }
 }

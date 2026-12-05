@@ -50,6 +50,7 @@ Enable flexible customization while keeping default zero-config behavior.
 
 - [ ] Custom Path Rule Mappings `[Priority: High]`
   - Allow defining custom pattern-to-type rules in `mm.json`:
+
     ```json
     {
       "rules": [
@@ -58,9 +59,11 @@ Enable flexible customization while keeping default zero-config behavior.
       ]
     }
     ```
+
 - [ ] Issue & Branch Ticket Integration `[Priority: Medium]`
   - Auto-extract issue/ticket numbers from branch names (e.g., `feat/ABC-123-auth` -> `feat(ABC-123): ...` or appending `Refs: #123`).
   - Configurable in `mm.json` via regex pattern (e.g. `"ticketPattern": "[A-Z]+-[0-9]+"`).
+
 - [ ] Default Chat Provider Preference `[Priority: Low]`
   - Configure `"defaultChatProvider": "antigravity"` in `mm.json` so `mm --chat` explicitly prefers a specific agent without needing `--agy`.
 
@@ -68,8 +71,9 @@ Enable flexible customization while keeping default zero-config behavior.
 
 Streamline command-line ergonomics and developer workflows.
 
-- [ ] Machine-Readable Output (`--json`) `[Priority: High]`
+- [x] Machine-Readable Output (`--json`) `[Priority: High]`
   - Add `--json` flag to output structured commit metadata:
+
     ```json
     {
       "type": "docs",
@@ -79,6 +83,7 @@ Streamline command-line ergonomics and developer workflows.
       "files": ["docs/tasks.md"]
     }
     ```
+
   - Useful for agent tool calling, shell scripts, and CI checks.
 - [ ] Interactive Preview Mode (`-i` / `--interactive`) `[Priority: Medium]`
   - Provide an interactive prompt showing the proposed subject, body, and changed file list with `[Y/n/e]` (Commit / Cancel / Edit).

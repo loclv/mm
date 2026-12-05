@@ -101,6 +101,7 @@ cargo build --release
 ```bash
 mm # Generate a message and commit
 mm --print # Show the message without committing
+mm --json # Show the message as JSON without committing
 mm --add # Stage everything (including new files), then commit
 mm --edit # Open the editor before committing
 mm --staged # Use only staged changes
@@ -109,6 +110,7 @@ mm -o # Copy the current OpenCode session (same as --opencode)
 mm --agy # Copy the latest Antigravity log commit message
 mm --claude # Copy the latest Claude Code log commit message
 mm --codex # Copy the latest Codex log commit message
+mm codex # Same as --codex (long options may omit --, e.g. `mm print`)
 mm --devin # Copy the latest Devin / Cascade log commit message
 mm --freebuff # Copy the latest Freebuff / Codebuff log commit message
 mm -m 'JIRA-1: fix' # Keep an existing prefix/description (or override a chat subject)
@@ -122,7 +124,7 @@ for macOS/zsh installation, the complete command reference, and troubleshooting.
 
 Generated headers follow the
 [Conventional Commits specification](https://www.conventionalcommits.org/en/v1.0.0/#specification)
-by default, for example `feat: create foo.rs` or `chore: update 5 files`. When
+by default, for example `feat: create foo.rs` or `chore: update 5 files, path: src/main.rs...`. When
 no type can be inferred, `mm` uses `chore`.
 
 To disable the convention, add `mm.json` in the project (the file is searched
@@ -159,6 +161,7 @@ mm -as --print # choose a recent Antigravity session and preview
 mm --agy --print # preview message from the latest Antigravity log
 mm --claude --print # preview message from the latest Claude Code log
 mm --codex --print # preview message from the latest Codex log
+mm codex --print # same as `mm --codex --print`
 mm --devin --print # preview message from the latest Devin / Cascade log
 mm --freebuff --print # preview message from the latest Freebuff / Codebuff log
 mm --freebuff # commit using the latest Freebuff / Codebuff log
@@ -243,7 +246,7 @@ mm --print
   `chore: delete old.txt`, `chore: rename a.rs to b.rs`
 - Two to four files: names are listed grouped by action, e.g. `update src/main.rs and src/lib.rs`
   or `docs: update guide.md and create api.md`
-- Five or more files: counts are used, e.g. `update 5 files`
+- Five or more files: counts are used with a first-path hint, e.g. `update 5 files, path: src/main.rs...`
 - The type is inferred from the changed paths. When changes disagree or a type
   cannot be determined, the default is `chore`
 - Prefixes come from the path: docs (`README`, `docs/`, `.rst`), tests, CI,

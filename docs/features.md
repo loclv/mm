@@ -17,7 +17,7 @@ When run in standard mode (`mm`), the CLI inspects local repository changes via 
     - General maintenance & multi-directory updates: `chore`
 - Smart Counting & Single-File Naming:
   - Concise single-file subjects: `feat: create src/cli.rs` or `docs: update README.md`.
-  - Counted multi-file summaries: `chore: update 5 files`.
+  - Counted multi-file summaries with a first-path hint: `chore: update 5 files, path: src/main.rs...`.
 - Change Selection & Automatic Staging:
   - Prioritizes staged changes when present.
   - Automatically stages all changes (including untracked files) by default (`autoAdd: true`).

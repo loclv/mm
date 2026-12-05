@@ -212,6 +212,24 @@ fn dry_run_is_an_alias_for_print() {
 }
 
 #[test]
+fn prints_json_without_committing() {
+    let repo = Repo::new();
+    repo.write("foo.txt", "new\n");
+    repo.git(&["add", "foo.txt"]);
+
+    let output = repo.mm(&["--json"]);
+
+    assert!(output.status.success(), "{}", stderr(&output));
+
+    let json: serde_json::Value = serde_json::from_str(&stdout(&output)).expect("stdout is JSON");
+    assert_eq!(json["type"], "feat");
+    assert_eq!(json["scope"], serde_json::Value::Null);
+    assert_eq!(json["subject"], "create foo.txt");
+    assert_eq!(json["files"], serde_json::json!(["foo.txt"]));
+    assert_eq!(repo.commit_count(), 1);
+}
+
+#[test]
 fn commits_staged_changes() {
     let repo = Repo::new();
     repo.write("src/lib.rs", "pub fn answer() -> u8 { 42 }\n");
@@ -529,7 +547,7 @@ fn uses_conventional_commits_for_counted_changes() {
     let output = repo.mm(&["--print"]);
 
     assert!(output.status.success(), "{}", stderr(&output));
-    assert_eq!(stdout(&output), "chore: update 5 files");
+    assert_eq!(stdout(&output), "chore: update 5 files, path: a.txt...");
 }
 
 #[test]

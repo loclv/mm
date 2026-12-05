@@ -33,6 +33,8 @@ pub struct Options {
     pub edit: bool,
     /// Print the message and do not commit.
     pub print_only: bool,
+    /// Print the message as JSON and do not commit; implies `print_only`.
+    pub json: bool,
     /// Existing message to merge with the generated one, or to use as the chat
     /// subject.
     pub message: Option<String>,
@@ -61,6 +63,11 @@ mm - commit with an automatically generated message
 Usage:
   mm [options]
 
+Long option names may be written without the leading `--`, so `mm codex -p`
+is the same as `mm --codex --print`. Assistant names (opencode, agy,
+antigravity, claude, codex, devin, codeium, freebuff, codebuff) select a chat
+source just like their flags.
+
 By default, staged changes are used. If nothing is staged, all changes (including
 untracked files) are automatically staged and committed. Set {\"autoAdd\": false}
 in `mm.json` to disable auto-staging untracked files, or pass --staged.
@@ -86,6 +93,7 @@ Options:
   -a, --add # Stage all changes, including untracked files, first
   -e, --edit # Open the commit message in an editor before committing
   -p, --print # Print the generated message and exit without committing
+      --json # Print the message as JSON and exit without committing
   -d, --dry-run # Alias for --print
   -m, --message <MSG> # Merge the generated description (or override a chat subject)
       --chat # Copy the chat title and last message (OpenCode, Antigravity, Claude Code, Codex, Devin, or Freebuff)
@@ -121,11 +129,59 @@ Examples:
   mm --agy --print # Preview the message copied from Antigravity's last log
   mm --claude --print # Preview the message copied from Claude Code's last log
   mm --codex --print # Preview the message copied from Codex's last log
+  mm codex --print # Same as `mm --codex --print`
   mm --devin --print # Preview the message copied from Devin's last log
   mm --freebuff --print # Preview the message copied from Freebuff's last log
   mm -m 'JIRA-1: fix' # Keep the existing prefix/description
   mm --completions zsh > ~/.zfunc/_mm # Install zsh completions
 ";
+
+/// Long option names that may be given without the leading `--`.
+pub(crate) const BARE_OPTIONS: &[&str] = &[
+    "completions",
+    "add",
+    "all",
+    "edit",
+    "print",
+    "json",
+    "dry-run",
+    "no-commit",
+    "message",
+    "chat",
+    "from-chat",
+    "chat-session",
+    "opencode",
+    "agy",
+    "antigravity",
+    "agy-session",
+    "claude",
+    "claude-session",
+    "codex",
+    "codex-session",
+    "devin",
+    "codeium",
+    "devin-session",
+    "codeium-session",
+    "freebuff",
+    "codebuff",
+    "freebuff-session",
+    "codebuff-session",
+    "config",
+    "staged",
+    "staged-only",
+    "no-verify",
+    "verbose",
+    "no-edit",
+    "help",
+    "version",
+];
+
+/// Rewrite a bare word like `print` or `codex-session=abc` into its dashed
+/// form when it names a known long option.
+fn bare_option(arg: &str) -> Option<String> {
+    let name = arg.split('=').next()?;
+    BARE_OPTIONS.contains(&name).then(|| format!("--{arg}"))
+}
 
 /// Parse arguments into a command.
 pub fn parse_args(args: &[String]) -> Result<Command, String> {
@@ -133,7 +189,14 @@ pub fn parse_args(args: &[String]) -> Result<Command, String> {
     let mut index = 0;
 
     while index < args.len() {
-        let arg = args[index].as_str();
+        let owned;
+        let arg = match bare_option(args[index].as_str()) {
+            Some(option) => {
+                owned = option;
+                owned.as_str()
+            }
+            None => args[index].as_str(),
+        };
 
         match arg {
             "-h" | "--help" => return Ok(Command::Help),
@@ -150,6 +213,10 @@ pub fn parse_args(args: &[String]) -> Result<Command, String> {
             "-e" | "--edit" => options.edit = true,
             "-n" | "--no-edit" => options.edit = false,
             "-p" | "--print" | "-d" | "--dry-run" | "--no-commit" => {
+                options.print_only = true;
+            }
+            "--json" => {
+                options.json = true;
                 options.print_only = true;
             }
             "-c" | "--config" => {
@@ -519,6 +586,14 @@ pub fn execute(options: &Options) -> Result<(), String> {
         return Err(NO_LINES_MSG.to_string());
     }
 
+    if options.json {
+        println!(
+            "{}",
+            crate::generate::message_json(&message, &changes.files)
+        );
+        return Ok(());
+    }
+
     if options.print_only {
         println!("{message}");
         return Ok(());
@@ -641,6 +716,7 @@ mod tests {
                 add: true,
                 edit: true,
                 print_only: true,
+                json: false,
                 message: None,
                 chat: false,
                 agent: None,
@@ -862,6 +938,83 @@ mod tests {
                 chat_session: Some("codebuff_test".to_string()),
                 ..Options::default()
             })
+        );
+    }
+
+    #[test]
+    fn parses_positional_agent_names() {
+        for (name, agent) in [
+            ("opencode", chat::Agent::OpenCode),
+            ("agy", chat::Agent::Antigravity),
+            ("antigravity", chat::Agent::Antigravity),
+            ("claude", chat::Agent::Claude),
+            ("codex", chat::Agent::Codex),
+            ("devin", chat::Agent::Devin),
+            ("codeium", chat::Agent::Devin),
+            ("freebuff", chat::Agent::Freebuff),
+            ("codebuff", chat::Agent::Freebuff),
+        ] {
+            assert_eq!(
+                parse_args(&args(&[name])).unwrap(),
+                Command::Run(Options {
+                    chat: true,
+                    agent: Some(agent),
+                    ..Options::default()
+                }),
+                "{name}"
+            );
+        }
+
+        assert_eq!(
+            parse_args(&args(&["codex", "--print"])).unwrap(),
+            Command::Run(Options {
+                chat: true,
+                agent: Some(chat::Agent::Codex),
+                print_only: true,
+                ..Options::default()
+            })
+        );
+    }
+
+    #[test]
+    fn parses_bare_option_names() {
+        assert_eq!(
+            parse_args(&args(&["print"])).unwrap(),
+            parse_args(&args(&["--print"])).unwrap()
+        );
+        assert_eq!(
+            parse_args(&args(&["staged", "add", "verbose"])).unwrap(),
+            parse_args(&args(&["--staged", "--add", "--verbose"])).unwrap()
+        );
+        assert_eq!(
+            parse_args(&args(&["message", "fix: words"])).unwrap(),
+            parse_args(&args(&["--message", "fix: words"])).unwrap()
+        );
+        assert_eq!(
+            parse_args(&args(&["codex-session=codex_test"])).unwrap(),
+            parse_args(&args(&["--codex-session=codex_test"])).unwrap()
+        );
+        assert_eq!(
+            parse_args(&args(&["chat-session", "ses_test"])).unwrap(),
+            parse_args(&args(&["--chat-session", "ses_test"])).unwrap()
+        );
+        assert_eq!(parse_args(&args(&["help"])).unwrap(), Command::Help);
+        assert_eq!(
+            parse_args(&args(&["json"])).unwrap(),
+            parse_args(&args(&["--json"])).unwrap()
+        );
+        assert_eq!(
+            parse_args(&args(&["--json"])).unwrap(),
+            Command::Run(Options {
+                json: true,
+                print_only: true,
+                ..Options::default()
+            })
+        );
+        assert_eq!(parse_args(&args(&["version"])).unwrap(), Command::Version);
+        assert_eq!(
+            parse_args(&args(&["completions", "bash"])).unwrap(),
+            Command::Completions(Shell::Bash)
         );
     }
 

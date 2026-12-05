@@ -5,6 +5,12 @@
 	"pre-commit": {
 		"parallel": true,
 		"commands": {
+			// rust
+			"rustfmt": {
+				"glob": "*.rs",
+				"run": "rustfmt --edition 2024 --config skip_children=true {staged_files}",
+				"stage_fixed": true
+			},
 			"rumdl": {
 				"glob": "*.md",
 				"run": "rumdl fmt {staged_files}",

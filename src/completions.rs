@@ -46,19 +46,19 @@ _mm() {
     prev="${COMP_WORDS[COMP_CWORD-1]}"
 
     case "$prev" in
-        -m|--message)
+        -m|--message|message)
             COMPREPLY=()
             return 0
             ;;
-        -c|--config)
+        -c|--config|config)
             COMPREPLY=( $(compgen -f -- "$cur") )
             return 0
             ;;
-        --completions)
+        --completions|completions)
             COMPREPLY=( $(compgen -W "bash zsh fish" -- "$cur") )
             return 0
             ;;
-        --chat-session|--agy-session|--claude-session|--codex-session|--devin-session|--codeium-session|--freebuff-session|--codebuff-session)
+        --chat-session|--agy-session|--claude-session|--codex-session|--devin-session|--codeium-session|--freebuff-session|--codebuff-session|chat-session|agy-session|claude-session|codex-session|devin-session|codeium-session|freebuff-session|codebuff-session)
             COMPREPLY=( $(compgen -f -- "$cur") )
             return 0
             ;;
@@ -72,7 +72,12 @@ _mm() {
 
     local opts="\
 -a --add -e --edit -p --print -d --dry-run -as -cs -os \
--m --message --chat --chat-session -o --opencode --agy --antigravity --agy-session \
+add all edit print json dry-run no-commit message chat from-chat chat-session \
+opencode agy antigravity agy-session claude claude-session codex codex-session \
+devin codeium devin-session codeium-session \
+freebuff codebuff freebuff-session codebuff-session \
+config staged staged-only no-verify verbose no-edit help version completions \
+-m --message --chat --chat-session --json -o --opencode --agy --antigravity --agy-session \
 --claude --claude-session --codex --codex-session \
 --devin --codeium --devin-session --codeium-session \
 --freebuff --codebuff --freebuff-session --codebuff-session \
@@ -96,6 +101,7 @@ _mm() {
     '(-a --add)'{-a,--add}'[Stage all changes, including untracked files]' \
     '(-e --edit)'{-e,--edit}'[Open the generated message in an editor]' \
     '(-p --print -d --dry-run)'{-p,--print}'[Print the message and exit without committing]' \
+    '--json[Print the message as JSON and exit without committing]' \
     '(-p --print -d --dry-run)'{-d,--dry-run}'[Alias for --print]' \
     '(-m --message)'{-m,--message}'[Merge the description with an existing message]:message:' \
     '--chat[Copy the chat title and last assistant message]' \
@@ -123,7 +129,8 @@ _mm() {
     '(-n --no-edit)'{-n,--no-edit}'[Compatibility flag; editing is off by default]' \
     '--completions[Print a completion script]:shell:(bash zsh fish)' \
     '(-h --help)'{-h,--help}'[Show help and exit]' \
-    '(-v -V --version)'{-v,-V,--version}'[Show the version and exit]'
+    '(-v -V --version)'{-v,-V,--version}'[Show the version and exit]' \
+    '*:option:(add all edit print json dry-run no-commit message chat from-chat chat-session opencode agy antigravity agy-session claude claude-session codex codex-session devin codeium devin-session codeium-session freebuff codebuff freebuff-session codebuff-session config staged staged-only no-verify verbose no-edit help version completions)'
 }
 
 if [ "$funcstack[1]" = "_mm" ]; then
@@ -139,6 +146,7 @@ const FISH: &str = r#"# fish completion for mm
 complete -c mm -s a -l add -d 'Stage all changes, including untracked files'
 complete -c mm -s e -l edit -d 'Open the generated message in an editor'
 complete -c mm -s p -l print -d 'Print the message and exit without committing'
+complete -c mm -l json -d 'Print the message as JSON and exit without committing'
 complete -c mm -s d -l dry-run -d 'Alias for --print'
 complete -c mm -s m -l message -r -d 'Merge the description with an existing message'
 complete -c mm -l chat -d 'Copy the chat title and last assistant message'
@@ -168,12 +176,13 @@ complete -c mm -l completions -x -a 'bash zsh fish' -d 'Print a completion scrip
 complete -c mm -s h -l help -d 'Show help and exit'
 complete -c mm -s v -l version -d 'Show the version and exit'
 complete -c mm -s V -l version -d 'Show the version and exit'
+complete -c mm -f -a 'add all edit print json dry-run no-commit message chat from-chat chat-session opencode agy antigravity agy-session claude claude-session codex codex-session devin codeium devin-session codeium-session freebuff codebuff freebuff-session codebuff-session config staged staged-only no-verify verbose no-edit help version completions' -d 'Long option without --'
 "#;
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cli::HELP;
+    use crate::cli::{BARE_OPTIONS, HELP};
     use std::collections::BTreeSet;
 
     #[test]
@@ -207,6 +216,52 @@ mod tests {
                 assert!(
                     script.contains(needle.as_str()),
                     "{shell:?} completions are missing {flag}"
+                );
+            }
+        }
+    }
+
+    /// True when `needle` appears in `haystack` delimited by characters that
+    /// cannot be part of an option name, so `add` does not match `--add`.
+    fn contains_word(haystack: &str, needle: &str) -> bool {
+        let is_name_char = |c: char| c.is_ascii_alphanumeric() || c == '-';
+        haystack.match_indices(needle).any(|(index, _)| {
+            let before = haystack[..index].chars().next_back();
+            let after = haystack[index + needle.len()..].chars().next();
+            !before.is_some_and(is_name_char) && !after.is_some_and(is_name_char)
+        })
+    }
+
+    /// The part of each script that lists the bare (dashless) option names.
+    fn bare_names_section(shell: Shell) -> &'static str {
+        let script = shell.script();
+        match shell {
+            Shell::Bash => script
+                .split("local opts=\"")
+                .nth(1)
+                .and_then(|rest| rest.split('"').next())
+                .expect("bash opts list"),
+            Shell::Zsh => script
+                .split("*:option:(")
+                .nth(1)
+                .and_then(|rest| rest.split(')').next())
+                .expect("zsh positional spec"),
+            Shell::Fish => script
+                .rsplit("-a '")
+                .next()
+                .and_then(|rest| rest.split('\'').next())
+                .expect("fish bare names list"),
+        }
+    }
+
+    #[test]
+    fn scripts_offer_every_bare_option_name() {
+        for shell in [Shell::Bash, Shell::Zsh, Shell::Fish] {
+            let section = bare_names_section(shell);
+            for name in BARE_OPTIONS {
+                assert!(
+                    contains_word(section, name),
+                    "{shell:?} completions are missing bare option `{name}`"
                 );
             }
         }
