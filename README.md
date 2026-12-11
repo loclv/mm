@@ -19,7 +19,7 @@ and change types that Git reports.
 If the project has a commitlint configuration, its type,
 scope and length rules are applied too. Inside OpenCode, Antigravity, Claude Code, Codex, Devin / Codeium, or Freebuff / Codebuff, `--chat`, `--opencode`, `--agy`, `--claude`, `--codex`, `--devin`, or `--freebuff`
 can copy the session/prompt and last assistant message instead; see
-[Using an OpenCode, Antigravity, Claude Code, Codex, Devin / Codeium, or Freebuff / Codebuff chat](#using-an-opencode-antigravity-claude-code-codex-devin--codeium-or-freebuff--codebuff-chat).
+[Using an OpenCode, Antigravity, Claude Code, Codex, Devin / Codeium, or Freebuff / Codebuff chat](#using-an-opencode-antigravity-claude-code-codex-devin-or-codeium-or-freebuff-or-codebuff-chat).
 
 ## Problems
 
@@ -149,7 +149,7 @@ when running without any staged changes. To disable this, set `"autoAdd": false`
 }
 ```
 
-### Using an OpenCode, Antigravity, Claude Code, Codex, Devin / Codeium, or Freebuff / Codebuff chat
+### Using an OpenCode, Antigravity, Claude Code, Codex, Devin or Codeium, or Freebuff or Codebuff chat
 
 `mm` can extract the commit message from OpenCode, Antigravity, Claude Code, Codex, Devin / Codeium, or Freebuff / Codebuff chats:
 
