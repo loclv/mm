@@ -25,7 +25,7 @@ lefthook,,lefthook.jsonc
 logo,,logo.svg
 rumdl,,rumdl.toml
 ,Src,src/
-chat,"Copy a commit message from an OpenCode, Antigravity, Claude Code, Codex, Devin, or Freebuff chat session.",src/chat.rs
+chat,"Copy a commit message from an OpenCode, Antigravity, Claude Code, Codex, Devin, or Freebuff chat session, or from a custom harness file (plain text, JSON, or JSONL).",src/chat.rs
 cli,Command-line interface for `mm`.,src/cli.rs
 commitlint,Read a project's commitlint configuration.,src/commitlint.rs
 completions,"Shell completion scripts for `bash`, `zsh`, and `fish`.",src/completions.rs

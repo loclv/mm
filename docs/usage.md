@@ -102,6 +102,8 @@ mm # generate and commit
 | `--devin-session <ID>` | Use a specific Devin or Cascade session or transcript; implies `--devin` |
 | `--freebuff`, `--codebuff` | Copy the Freebuff / Codebuff last log commit message; implies `--chat` |
 | `--freebuff-session <ID>` | Use a specific Freebuff or Codebuff session or transcript; implies `--freebuff` |
+| `--hn` | Copy a message from a custom harness file; implies `--chat` |
+| `--hn-input <FILE>` | Read a plain-text, JSON, or JSONL message file; implies `--hn` |
 | `-c`, `--config <FILE>` | Use a specific commitlint config instead of searching |
 | `-s`, `--staged` | Only use staged changes; never fall back to unstaged changes |
 | `--no-verify` | Bypass Git commit hooks |
@@ -217,6 +219,7 @@ unrelated: it overrides the commitlint configuration file.
 - Codex: OpenAI Codex saves session transcripts in `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl.zst` (or `.jsonl`, under `CODEX_HOME`). When running inside Codex (or when `CODEX_SESSION_ID` is set), or via `--codex`, `mm` reads the session log.
 - Devin / Codeium: Devin CLI sessions from the SQLite database at `~/.local/share/devin/cli/sessions.db`, plus ATIF JSON/JSONL transcripts and Codeium Windsurf Cascade trajectory markdown files from `~/.local/share/devin/cli/transcripts`, `~/.config/devin`, `~/.devin/transcripts`, `~/.devin/sessions`, `~/.codeium/windsurf/cascade` (or under `DEVIN_HOME`, `DEVIN_SESSION_ID`, `DEVIN_SESSIONS_DB`). When running inside Devin or Windsurf Cascade, or via `--devin` / `--codeium`, `mm` reads the most recent matching session.
 - Freebuff / Codebuff: Chat transcripts from `~/.config/manicode/projects/<project>/chats/<chat-id>/chat-messages.json` (or under `FREEBUFF_CONFIG_DIR`, `CODEBUFF_CONFIG_DIR`, `FREEBUFF_HOME`, or `FREEBUFF_SESSION_ID`). When running inside Freebuff / Codebuff, or via `--freebuff` / `--codebuff`, `mm` reads the chat messages. The chat must belong to the current repository path: `mm` does not copy a chat from another project.
+- Custom harness: `--hn` with `--hn-input <FILE>` copies a message from a file. Plain text: the first line is the subject; the rest is the body. A JSON or JSONL chat file works too: the last assistant message is copied, with its first line as the subject (for example a graff `.session.json` or `.transcript.jsonl` file). Other harnesses can write this file or a wrapper script can call `mm hn --hn-input <FILE>`. Without `--hn-input`, `mm hn` stops with an error and does not fall back.
 
 ```sh
 mm --chat --print # preview copied message (auto-detects OpenCode, Antigravity, Claude Code, Codex, Devin, or Freebuff)
@@ -231,6 +234,7 @@ mm --devin --print # preview message from the latest Devin / Cascade log
 mm --freebuff --print # preview message from the latest Freebuff / Codebuff log
 mm freebuff --print # same as `mm --freebuff --print`
 mm --freebuff # commit using the latest Freebuff / Codebuff log
+mm hn --hn-input msg.txt --print # preview a message from a custom harness
 ```
 
 The message is built like this:
@@ -249,12 +253,13 @@ The message is built like this:
 - `--codex` forces copying from Codex logs.
 - `--devin` or `--codeium` forces copying from Devin / Codeium logs.
 - `--freebuff` or `--codebuff` forces copying from Freebuff / Codebuff logs.
+- `--hn` with `--hn-input <FILE>` copies from a custom harness file.
 - `--agy-session <ID>`, `--claude-session <ID>`, `--codex-session <ID>`, `--devin-session <ID>`, `--freebuff-session <ID>`, or `--chat-session <ID>` selects a specific session or transcript path and implies `--chat`.
 - `--message` overrides the subject; the copied assistant message remains the body.
 - Privacy and path sanitization: Absolute user file links (such as `file:///Users/user/...` or `file:///home/user/...`) copied from chat logs are automatically replaced with `~/...` to prevent leaking local user names in commit messages. Paths referring to the current repository directory (such as `~/w/auto-commit/rust/` or `file:///.../rust/`) are replaced with `./`.
 - Commitlint prefix auto-formatting: When Conventional Commits are enabled (the default), `mm` formats the chat subject according to commitlint rules (e.g. `@commitlint/config-conventional`). If the copied subject lacks a conventional `type:` prefix, `mm` infers one (using `docs` when all changed files are markdown files, otherwise `feat` if the text includes keywords like `add`, `create`, or `implement`, otherwise from git changes), formats the subject casing, strips trailing full stops (such as `...` or `.`), and fits the header within length limits. The assistant response body is preserved.
 
-`--chat` / `--opencode` / `--agy` / `--claude` / `--codex` / `--devin` / `--freebuff` uses the chat subject (shaped by commitlint when enabled) and copied body. If copying the log from
+`--chat` / `--opencode` / `--agy` / `--claude` / `--codex` / `--devin` / `--freebuff` / `--hn` uses the chat subject (shaped by commitlint when enabled) and copied body. If copying the log from
 the AI Agent fails (for example, missing session, no transcript found, CLI failure,
 or empty messages), `mm` automatically falls back to path-based commit message
 generation instead of aborting with an error. In `--verbose` mode, the failure and
@@ -272,7 +277,7 @@ configs are evaluated with `node`; `extends` presets additionally require
 Applied rules are the ones that affect the generated header: type and scope
 enums/case, type/scope presence, type/header/subject length, and trailing full
 stops. Rules for bodies, footers, and trailers are not applied to generated
-messages because `mm` writes only a one-line header. In chat modes (`--chat`, `--opencode`, `--agy`, `--claude`, `--codex`, `--devin`, and `--freebuff`), `mm` applies header shaping rules (type prefix, casing, length, and trailing full stop removal) to the subject line, while copying the assistant body intact.
+messages because `mm` writes only a one-line header. In chat modes (`--chat`, `--opencode`, `--agy`, `--claude`, `--codex`, `--devin`, `--freebuff`, and `--hn`), `mm` applies header shaping rules (type prefix, casing, length, and trailing full stop removal) to the subject line, while copying the assistant body intact.
 
 Length limits apply only when the configuration sets `header-max-length` or
 `subject-max-length` itself; `extends`-ing a conventional preset alone does not

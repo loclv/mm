@@ -168,6 +168,7 @@ mm codex --print # same as `mm --codex --print`
 mm --devin --print # preview message from the latest Devin / Cascade log
 mm --freebuff --print # preview message from the latest Freebuff / Codebuff log
 mm --freebuff # commit using the latest Freebuff / Codebuff log
+mm hn --hn-input msg.txt --print # preview a message from a custom harness
 ```
 
 - OpenCode: `OPENCODE_SESSION_ID` selects the session; `--opencode` / `--oc` / `-o` forces OpenCode. The subject is the session title (or latest user prompt line), and the body is the last assistant message (or compaction summary).
@@ -176,6 +177,7 @@ mm --freebuff # commit using the latest Freebuff / Codebuff log
 - Codex: Transcript logs from `~/.codex/sessions/` (or `CODEX_SESSION_ID`) are read. The subject is the thread title from `session_index.jsonl` (or latest user prompt line), and the body is the last assistant response.
 - Devin / Codeium: Devin ATIF JSON/JSONL transcripts and Codeium Windsurf Cascade trajectory markdown files from `~/.local/share/devin/cli/transcripts`, `~/.config/devin`, `~/.devin`, `~/.codeium/windsurf/cascade` (or `DEVIN_HOME`, `DEVIN_SESSION_ID`) are read. The subject is the session title or latest user prompt line, and the body is the last assistant text response.
 - Freebuff / Codebuff: Chat transcripts from `~/.config/manicode/projects/<project>/chats/<chat-id>/chat-messages.json` (or `FREEBUFF_CONFIG_DIR`, `CODEBUFF_CONFIG_DIR`, `FREEBUFF_HOME`, or `FREEBUFF_SESSION_ID`) are read. Only a chat for the current repository path is copied. The subject is the first user prompt line (or session title from `chat-meta.json`), and the body is the last assistant text response.
+- Custom harness: `--hn` (or `mm hn`) copies a message from a file given with `--hn-input <FILE>`. Plain text: the first line is the subject; the rest is the body. A JSON or JSONL chat file works too: the last assistant message is copied, with its first line as the subject (for example a graff `.session.json` or `.transcript.jsonl` file). `mm hn` without `--hn-input` stops with an error instead of falling back. This lets any other agent or script supply the message.
 - `-os`, `-cs`, and `-as` let you choose from the five most recent OpenCode, Codex, or Antigravity sessions. The picker shows the session ID and title (or the first 32 characters of its first user prompt). OpenCode lists the current project; Codex and Antigravity list all projects. Add `--print` to preview without committing.
 - `--agy-session <ID>`, `--claude-session <ID>`, `--codex-session <ID>`, `--devin-session <ID>`, `--freebuff-session <ID>`, or `--chat-session <ID>` selects a specific session or transcript path.
 - `--message` overrides the subject; the copied message remains the body.

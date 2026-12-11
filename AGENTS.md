@@ -42,7 +42,7 @@ Chat mode falls back to the full path-based pipeline if copying from chat fails.
 - `conventional.rs` picks types from paths, checking specific categories before
   general ones. `message.rs` owns wording, `policy.rs` translates commitlint
   rules, and `commitlint.rs` handles discovery/loading.
-- `chat.rs` loads chat context from OpenCode, Antigravity, Claude Code, Codex, Devin / Codeium, or Freebuff / Codebuff.
+- `chat.rs` loads chat context from OpenCode, Antigravity, Claude Code, Codex, Devin / Codeium, Freebuff / Codebuff, or a custom harness file.
   - OpenCode: shells out to `opencode session export <id>` and parses its JSON.
     `--opencode` / `--oc` / `-o` forces OpenCode when other agent logs are also present.
     Auto-detection prioritizes sessions matching the repository working directory
@@ -93,6 +93,10 @@ Chat mode falls back to the full path-based pipeline if copying from chat fails.
     matching the repository directory); other projects' chats are not copied.
     The subject uses `title` from `chat-meta.json` if available, falling back to the first line of the user prompt,
     falling back to the assistant message. The body is the text content from the last assistant message (excluding reasoning blocks and `<think>` tags).
+  - Custom harness: `--hn` copies from a file given with `--hn-input <FILE>` (plain text,
+    JSON, or JSONL). Plain text: first line is the subject, rest is the body. JSON/JSONL:
+    the last assistant message is copied. `--hn-input` is required;
+    `mm hn` without it is an error, not a fallback.
   - Smart body sanitization strips conversational filler (e.g. "Sure! I will help you with...", "Here is a summary:"),
     polite sign-offs, tool call and thought residue (XML tags, tool fences, ReAct/CLI markers), and ANSI escape sequences.
   - `--message` overrides the copied subject. A session with no copyable text is

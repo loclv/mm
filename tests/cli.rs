@@ -2798,3 +2798,84 @@ fi
     assert!(stdout(&output).contains("Chosen second"));
     assert!(stdout(&output).contains("Selected response"));
 }
+
+#[test]
+fn copies_message_from_harness_input_file() {
+    let repo = Repo::new();
+    repo.write("foo.txt", "new\n");
+    repo.git(&["add", "foo.txt"]);
+    repo.write(
+        "message.txt",
+        "feat: custom harness\n\nCopied from my harness.\n",
+    );
+
+    let output = repo.mm(&["hn", "--hn-input", "message.txt", "--print"]);
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(
+        stdout(&output),
+        "feat: custom harness\n\nCopied from my harness."
+    );
+}
+
+#[test]
+fn copies_message_from_harness_json_session_file() {
+    let repo = Repo::new();
+    repo.write("foo.txt", "new\n");
+    repo.git(&["add", "foo.txt"]);
+    repo.write(
+        "graff.session.json",
+        r#"{"messages":[{"role":"user","content":"hi"},{"role":"assistant","content":[{"type":"thinking","thinking":"plan"},{"type":"text","text":"feat: from json session"},{"type":"text","text":"Body from json."}]},{"role":"assistant","content":"Second reply."}]}"#,
+    );
+
+    let output = repo.mm(&["hn", "--hn-input", "graff.session.json", "--print"]);
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(stdout(&output), "Second reply.");
+}
+
+#[test]
+fn copies_message_from_harness_jsonl_transcript_file() {
+    let repo = Repo::new();
+    repo.write("foo.txt", "new\n");
+    repo.git(&["add", "foo.txt"]);
+    repo.write(
+        "graff.transcript.jsonl",
+        concat!(
+            "{\"role\":\"user\",\"content\":\"hi\"}\n",
+            "{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"feat: from jsonl\"},{\"type\":\"text\",\"text\":\"Body from jsonl.\"}]}\n",
+            "{\"role\":\"tool\",\"content\":\"tool output\"}\n"
+        ),
+    );
+
+    let output = repo.mm(&["hn", "--hn-input", "graff.transcript.jsonl", "--print"]);
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(stdout(&output), "feat: from jsonl\n\nBody from jsonl.");
+}
+
+#[test]
+fn harness_json_without_assistant_message_fails() {
+    let repo = Repo::new();
+    repo.write("foo.txt", "new\n");
+    repo.git(&["add", "foo.txt"]);
+    repo.write("empty.jsonl", "{\"role\":\"user\",\"content\":\"hi\"}\n");
+
+    let output = repo.mm(&["hn", "--hn-input", "empty.jsonl", "--print", "--verbose"]);
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert!(stderr(&output).contains("no assistant message"));
+    assert!(!stdout(&output).contains("hi"));
+}
+
+#[test]
+fn harness_without_input_fails() {
+    let repo = Repo::new();
+    repo.write("foo.txt", "new\n");
+    repo.git(&["add", "foo.txt"]);
+
+    let output = repo.mm(&["hn", "--print"]);
+
+    assert!(!output.status.success());
+    assert!(stderr(&output).contains("--hn-input"));
+}

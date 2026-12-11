@@ -1,4 +1,4 @@
-//! Copy a commit message from an OpenCode, Antigravity, Claude Code, Codex, Devin, or Freebuff chat session.
+//! Copy a commit message from an OpenCode, Antigravity, Claude Code, Codex, Devin, or Freebuff chat session, or from a custom harness file (plain text, JSON, or JSONL).
 //!
 //! OpenCode owns its session database, but it exposes a stable JSON export
 //! through `opencode session export <id>`. The export contains the session
@@ -75,6 +75,8 @@ pub enum SubjectSource {
     /// The first line of the copied assistant message, used when there is no
     /// title or user prompt.
     LastMessage,
+    /// The first line of a message read with `--hn-input`.
+    Input,
 }
 
 /// A chat source that `mm` can copy a commit message from.
@@ -86,6 +88,7 @@ pub enum Agent {
     Codex,
     Devin,
     Freebuff,
+    Harness,
 }
 
 impl Agent {
@@ -129,6 +132,7 @@ impl Agent {
             Agent::Codex => "Codex",
             Agent::Devin => "Devin",
             Agent::Freebuff => "Freebuff",
+            Agent::Harness => "harness",
         }
     }
 
@@ -141,6 +145,7 @@ impl Agent {
             Agent::Codex => &[CODEX_SESSION_ENV],
             Agent::Devin => &[DEVIN_SESSION_ENV],
             Agent::Freebuff => &[FREEBUFF_SESSION_ENV, CODEBUFF_SESSION_ENV],
+            Agent::Harness => &[],
         }
     }
 
@@ -153,6 +158,11 @@ impl Agent {
             Agent::Codex => resolve_codex_session(session),
             Agent::Devin => resolve_devin_session(session),
             Agent::Freebuff => resolve_freebuff_session(session, repo_root),
+            Agent::Harness => {
+                let path = Path::new(session);
+                path.is_file()
+                    .then(|| (session.to_string(), path.to_path_buf()))
+            }
         }
     }
 
@@ -165,6 +175,7 @@ impl Agent {
             Agent::Codex => find_matching_codex_log(repo_root),
             Agent::Devin => find_matching_devin_log(repo_root),
             Agent::Freebuff => find_matching_freebuff_log(repo_root),
+            Agent::Harness => None,
         }
     }
 
@@ -177,6 +188,7 @@ impl Agent {
             Agent::Codex => find_latest_codex_log(repo_root),
             Agent::Devin => find_latest_devin_log(repo_root),
             Agent::Freebuff => find_latest_freebuff_log(repo_root),
+            Agent::Harness => None,
         }
     }
 
@@ -193,6 +205,7 @@ impl Agent {
             Agent::Codex => load_codex(path, session_id, repo_root),
             Agent::Devin => load_devin(path, session_id, repo_root),
             Agent::Freebuff => load_freebuff(path, session_id, repo_root),
+            Agent::Harness => load_harness(path, session_id),
             Agent::OpenCode => {
                 let bytes =
                     fs::read(path).map_err(|e| format!("could not read OpenCode session: {e}"))?;
@@ -4531,6 +4544,10 @@ fn load_agent(
         return load_opencode(session, repo_root, verbose);
     }
 
+    if agent == Agent::Harness && session.is_none() {
+        return Err("`mm hn` needs an input file: pass `--hn-input <FILE>`".to_string());
+    }
+
     let (id, path) = if let Some(sess) = session {
         agent.resolve(sess, repo_root).ok_or_else(|| {
             format!(
@@ -4551,6 +4568,248 @@ fn load_agent(
 
     announce(agent, &id, &path, verbose);
     agent.parse(&path, &id, repo_root)
+}
+
+/// Load a message from a file given with `--hn-input`.
+///
+/// Plain text keeps the old format: the first line is the subject and the
+/// rest is the body. A JSON or JSONL chat file is also accepted, so a saved
+/// harness session or transcript (for example a graff
+/// `.session.json` or `.transcript.jsonl` file) works directly: the last
+/// assistant message is copied, with its first line as the subject.
+fn load_harness(path: &Path, session_id: &str) -> Result<ChatMessage, String> {
+    let text = fs::read_to_string(path)
+        .map_err(|e| format!("could not read harness input `{}`: {e}", path.display()))?;
+    if let Some(result) = harness_message_from_json(&text, session_id) {
+        return result;
+    }
+    chat_from_text(&text, session_id)
+}
+
+/// Parse harness input as JSON, then as JSONL. Returns `None` when the input
+/// is neither, so the caller falls back to plain text.
+fn harness_message_from_json(text: &str, session_id: &str) -> Option<Result<ChatMessage, String>> {
+    let trimmed = text.trim_start();
+    if !trimmed.starts_with('{') && !trimmed.starts_with('[') {
+        return None;
+    }
+
+    if let Ok(value) = serde_json::from_str::<Value>(text) {
+        return Some(match harness_json_text(&value) {
+            Some(message) => chat_from_text(&message, session_id),
+            None => Err("harness JSON input has no assistant message to copy".to_string()),
+        });
+    }
+
+    let mut last_assistant: Option<String> = None;
+    let mut saw_json = false;
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let Ok(value) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        saw_json = true;
+        if let Some(message) = harness_assistant_text(&value) {
+            last_assistant = Some(message);
+        }
+    }
+
+    if !saw_json {
+        return None;
+    }
+    Some(match last_assistant {
+        Some(message) => chat_from_text(&message, session_id),
+        None => Err("harness JSONL input has no assistant message to copy".to_string()),
+    })
+}
+
+/// Message text from a parsed JSON harness file: a bare string, the last
+/// assistant message of a chat export, or a `subject`/`body` object.
+fn harness_json_text(value: &Value) -> Option<String> {
+    if let Some(text) = value.as_str() {
+        let trimmed = text.trim();
+        if !trimmed.is_empty() {
+            return Some(trimmed.to_string());
+        }
+    }
+    if let Some(text) = harness_assistant_text(value) {
+        return Some(text);
+    }
+    let subject = value
+        .get("subject")
+        .or_else(|| value.get("title"))?
+        .as_str()
+        .map(str::trim)?;
+    if subject.is_empty() {
+        return None;
+    }
+    let body = value
+        .get("body")
+        .or_else(|| value.get("message"))
+        .or_else(|| value.get("text"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .unwrap_or("");
+    if body.is_empty() || body.starts_with(subject) {
+        return Some(if body.is_empty() {
+            subject.to_string()
+        } else {
+            body.to_string()
+        });
+    }
+    Some(format!("{subject}\n\n{body}"))
+}
+
+/// The last assistant message text in a JSON chat value, if any.
+fn harness_assistant_text(value: &Value) -> Option<String> {
+    let mut last: Option<String> = None;
+    collect_harness_assistant(value, &mut last);
+    last
+}
+
+/// Walk a JSON value in order and keep the text of each assistant message,
+/// so the last one wins. Handles chat exports (`messages` arrays, string or
+/// content-block `content`), transcript wrappers (`message`, `payload`,
+/// `author`, `info`), and nested containers.
+fn collect_harness_assistant(value: &Value, last: &mut Option<String>) {
+    match value {
+        Value::Array(items) => {
+            for item in items {
+                collect_harness_assistant(item, last);
+            }
+        }
+        Value::Object(map) => {
+            if let Some(messages) = map.get("messages") {
+                collect_harness_assistant(messages, last);
+                return;
+            }
+            if let Some(message) = map.get("message").filter(|item| item.is_object()) {
+                let marked = is_harness_assistant(value) || is_harness_assistant(message);
+                if marked && let Some(text) = harness_content_text(message) {
+                    *last = Some(text);
+                    return;
+                }
+                collect_harness_assistant(message, last);
+                return;
+            }
+            if is_harness_assistant(value)
+                && let Some(text) = harness_content_text(value)
+            {
+                *last = Some(text);
+                return;
+            }
+            if let Some(payload) = map.get("payload") {
+                collect_harness_assistant(payload, last);
+            }
+            for item in map.values() {
+                if item.is_object() || item.is_array() {
+                    collect_harness_assistant(item, last);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Whether a JSON value marks its message as assistant (`role`, `author`,
+/// `info`, or `type` equal to `assistant`/`model`).
+fn is_harness_assistant(value: &Value) -> bool {
+    let role = value
+        .get("role")
+        .and_then(Value::as_str)
+        .or_else(|| {
+            value
+                .get("author")
+                .and_then(|author| author.get("role"))
+                .and_then(Value::as_str)
+        })
+        .or_else(|| {
+            value
+                .get("info")
+                .and_then(|info| info.get("role"))
+                .and_then(Value::as_str)
+        })
+        .or_else(|| value.get("type").and_then(Value::as_str));
+    matches!(
+        role.map(str::to_ascii_lowercase).as_deref(),
+        Some("assistant" | "model" | "assistant_message")
+    )
+}
+
+/// Visible text of one message object: a string `content`, a string `text`,
+/// or the text parts of `content`/`parts` blocks. Tool and thinking blocks
+/// are skipped.
+fn harness_content_text(value: &Value) -> Option<String> {
+    let content = value.get("content").or_else(|| value.get("parts"));
+    match content {
+        Some(Value::String(text)) => {
+            let trimmed = text.trim();
+            if trimmed.is_empty() {
+                None
+            } else {
+                Some(trimmed.to_string())
+            }
+        }
+        Some(Value::Array(items)) => {
+            let mut parts: Vec<&str> = Vec::new();
+            for item in items {
+                if let Some(text) = item.as_str() {
+                    let trimmed = text.trim();
+                    if !trimmed.is_empty() {
+                        parts.push(trimmed);
+                    }
+                    continue;
+                }
+                let block_type = item
+                    .get("type")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_ascii_lowercase();
+                if matches!(
+                    block_type.as_str(),
+                    "tool_use" | "tool_result" | "tool_call" | "thinking" | "reasoning"
+                ) {
+                    continue;
+                }
+                if let Some(text) = item.get("text").and_then(Value::as_str) {
+                    let trimmed = text.trim();
+                    if !trimmed.is_empty() {
+                        parts.push(trimmed);
+                    }
+                }
+            }
+            if parts.is_empty() {
+                None
+            } else {
+                Some(parts.join("\n"))
+            }
+        }
+        _ => value
+            .get("text")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|text| !text.is_empty())
+            .map(str::to_string),
+    }
+}
+
+/// Split harness input into the first line as the subject and the rest as the
+/// body, so any custom harness can write or pipe its message into `mm hn`.
+fn chat_from_text(text: &str, session_id: &str) -> Result<ChatMessage, String> {
+    let (subject, body) = text.split_once('\n').unwrap_or((text, ""));
+    let subject = single_line(subject);
+    if subject.is_empty() {
+        return Err("harness input has no subject line".to_string());
+    }
+    Ok(ChatMessage {
+        session_id: session_id.to_string(),
+        subject,
+        body: body.trim_matches('\n').to_string(),
+        subject_source: SubjectSource::Input,
+    })
 }
 
 /// Find the newest stored OpenCode session belonging to this repository.
@@ -4930,6 +5189,20 @@ fn is_placeholder_title(title: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn harness_text_splits_subject_and_body() {
+        let chat = chat_from_text("feat: add harness\n\nCopied body.\n", "msg.txt").unwrap();
+        assert_eq!(chat.subject, "feat: add harness");
+        assert_eq!(chat.body, "Copied body.");
+        assert_eq!(chat.subject_source, SubjectSource::Input);
+
+        let single = chat_from_text("chore: tidy\n", "msg.txt").unwrap();
+        assert_eq!(single.subject, "chore: tidy");
+        assert_eq!(single.body, "");
+
+        assert!(chat_from_text("\nbody only\n", "msg.txt").is_err());
+    }
 
     const EXPORT: &str = r#"{
         "info": { "id": "ses_test", "title": "Add chat import" },

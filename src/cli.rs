@@ -65,8 +65,8 @@ Usage:
 
 Long option names may be written without the leading `--`, so `mm codex -p`
 is the same as `mm --codex --print`. Assistant names (opencode, oc, agy,
-antigravity, claude, cc, codex, devin, codeium, freebuff, codebuff) select a chat
-source just like their flags.
+antigravity, claude, cc, codex, devin, codeium, freebuff, codebuff, hn) select a
+chat source just like their flags.
 
 By default, staged changes are used. If nothing is staged, all changes (including
 untracked files) are automatically staged and committed. Set {\"autoAdd\": false}
@@ -86,7 +86,8 @@ reshaped by commitlint. If copying from chat fails, mm automatically falls back
 to auto commit message generation. Use --chat-session <ID> to select a different
 session, --opencode to copy from OpenCode, --agy to copy from Antigravity, --claude
 to copy from Claude Code, --codex to copy from Codex, --devin to copy from
-Devin / Codeium, or --freebuff to copy from Freebuff / Codebuff.
+Devin / Codeium, or --freebuff to copy from Freebuff / Codebuff. Use --hn with
+--hn-input <FILE> to copy a message from a custom harness. The file may be plain text, JSON, or JSONL.
 
 Options:
       --completions <SHELL> # Print a completion script for bash, zsh, or fish
@@ -112,6 +113,8 @@ Options:
       --devin-session <ID> # Use a specific Devin / Codeium session (implies --devin)
       --freebuff, --codebuff # Copy the Freebuff / Codebuff last log commit message (implies --chat)
       --freebuff-session <ID> # Use a specific Freebuff / Codebuff session (implies --freebuff)
+      --hn # Copy a message from a custom harness (implies --chat)
+      --hn-input <FILE> # Read a plain-text, JSON, or JSONL message file (implies --hn)
   -c, --config <FILE> # Use this commitlint configuration instead of searching
   -s, --staged # Only use staged changes; never fall back to unstaged
       --no-verify # Bypass Git commit hooks
@@ -134,6 +137,7 @@ Examples:
   mm codex --print # Same as `mm --codex --print`
   mm --devin --print # Preview the message copied from Devin's last log
   mm --freebuff --print # Preview the message copied from Freebuff's last log
+  mm hn --hn-input msg.txt --print # Preview a message from a custom harness
   mm -m 'JIRA-1: fix' # Keep the existing prefix/description
   mm --completions zsh > ~/.zfunc/_mm # Install zsh completions
 ";
@@ -170,6 +174,8 @@ pub(crate) const BARE_OPTIONS: &[&str] = &[
     "codebuff",
     "freebuff-session",
     "codebuff-session",
+    "hn",
+    "hn-input",
     "config",
     "staged",
     "staged-only",
@@ -290,6 +296,15 @@ pub fn parse_args(args: &[String]) -> Result<Command, String> {
                 select_agent(&mut options, chat::Agent::Freebuff);
                 options.chat_session = Some(value.clone());
             }
+            "--hn" => select_agent(&mut options, chat::Agent::Harness),
+            "--hn-input" => {
+                index += 1;
+                let value = args
+                    .get(index)
+                    .ok_or_else(|| format!("`{arg}` requires a value"))?;
+                select_agent(&mut options, chat::Agent::Harness);
+                options.chat_session = Some(value.clone());
+            }
             "--chat-session" => {
                 index += 1;
                 let value = args
@@ -350,6 +365,10 @@ pub fn parse_args(args: &[String]) -> Result<Command, String> {
                 select_agent(&mut options, chat::Agent::Freebuff);
                 options.chat = true;
                 options.chat_session = Some(arg["--codebuff-session=".len()..].to_string());
+            }
+            _ if arg.starts_with("--hn-input=") => {
+                select_agent(&mut options, chat::Agent::Harness);
+                options.chat_session = Some(arg["--hn-input=".len()..].to_string());
             }
             _ if arg.starts_with("--chat-session=") => {
                 options.chat = true;
@@ -448,6 +467,11 @@ pub fn execute(options: &Options) -> Result<(), String> {
             selected_options.verbose,
         )?;
         selected_options.chat_session = Some(chosen.path.to_string_lossy().into_owned());
+    }
+    if selected_options.agent == Some(chat::Agent::Harness)
+        && selected_options.chat_session.is_none()
+    {
+        return Err("`mm hn` needs an input file: pass `--hn-input <FILE>`".to_string());
     }
     let options = &selected_options;
     let git = Git::discover(options.verbose)?;
@@ -555,6 +579,7 @@ pub fn execute(options: &Options) -> Result<(), String> {
                                 chat::SubjectSource::LastMessage => {
                                     "no session title or user prompt; using the copied message"
                                 }
+                                chat::SubjectSource::Input => "using the input subject",
                             }
                         );
                     }
@@ -776,6 +801,7 @@ mod tests {
             ("--codeium", chat::Agent::Devin),
             ("--freebuff", chat::Agent::Freebuff),
             ("--codebuff", chat::Agent::Freebuff),
+            ("--hn", chat::Agent::Harness),
         ] {
             assert_eq!(
                 parse_args(&args(&[flag])).unwrap(),
@@ -943,6 +969,19 @@ mod tests {
                 ..Options::default()
             })
         );
+
+        let harness_space = parse_args(&args(&["--hn-input", "msg.txt"])).unwrap();
+        let harness_equals = parse_args(&args(&["--hn-input=msg.txt"])).unwrap();
+        assert_eq!(harness_space, harness_equals);
+        assert_eq!(
+            harness_space,
+            Command::Run(Options {
+                chat: true,
+                agent: Some(chat::Agent::Harness),
+                chat_session: Some("msg.txt".to_string()),
+                ..Options::default()
+            })
+        );
     }
 
     #[test]
@@ -959,6 +998,7 @@ mod tests {
             ("codeium", chat::Agent::Devin),
             ("freebuff", chat::Agent::Freebuff),
             ("codebuff", chat::Agent::Freebuff),
+            ("hn", chat::Agent::Harness),
         ] {
             assert_eq!(
                 parse_args(&args(&[name])).unwrap(),

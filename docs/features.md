@@ -45,6 +45,7 @@ For AI-assisted workflows, `mm --chat` copies session titles, user prompts, and 
 | Codex | `--codex`, `--codex-session <ID>` | Discovers session rollouts (`.jsonl`, `.jsonl.zst`) in `~/.codex/sessions/` or `CODEX_HOME`, matching `cwd` and `session_index.jsonl` thread names. |
 | Devin / Cascade | `--devin`, `--codeium`, `--devin-session <ID>` | Reads Devin CLI SQLite sessions from `~/.local/share/devin/cli/sessions.db`, and parses ATIF JSON, JSONL logs, or Markdown trajectories in `~/.local/share/devin/cli/transcripts`, `~/.config/devin`, or `~/.codeium/windsurf/cascade`. |
 | Freebuff / Codebuff | `--freebuff`, `--codebuff`, `--freebuff-session <ID>` | Reads `chat-messages.json` and `chat-meta.json` from `~/.config/manicode/projects/` or repository-local `.freebuff/chats/`. |
+| Custom harness | `--hn`, `--hn-input <FILE>` | Reads a plain-text, JSON, or JSONL file. Plain text: first line is the subject, rest is the body. JSON/JSONL: the last assistant message is copied. `--hn-input` is required. |
 | OpenCode | `-o`, `--opencode`, `--oc`, `--chat-session <ID>` | Shells out to `opencode session export <id>`, prioritizing completed compaction summaries and text blocks. |
 
 ## 3. Real-Time Multi-Project Path Auto-Detection

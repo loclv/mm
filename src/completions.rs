@@ -58,7 +58,7 @@ _mm() {
             COMPREPLY=( $(compgen -W "bash zsh fish" -- "$cur") )
             return 0
             ;;
-        --chat-session|--agy-session|--claude-session|--codex-session|--devin-session|--codeium-session|--freebuff-session|--codebuff-session|chat-session|agy-session|claude-session|codex-session|devin-session|codeium-session|freebuff-session|codebuff-session)
+        --chat-session|--agy-session|--claude-session|--codex-session|--devin-session|--codeium-session|--freebuff-session|--codebuff-session|--hn-input|chat-session|agy-session|claude-session|codex-session|devin-session|codeium-session|freebuff-session|codebuff-session|hn-input)
             COMPREPLY=( $(compgen -f -- "$cur") )
             return 0
             ;;
@@ -75,12 +75,13 @@ _mm() {
 add all edit print json dry-run no-commit message chat from-chat chat-session \
 opencode oc agy antigravity agy-session claude cc claude-session codex codex-session \
 devin codeium devin-session codeium-session \
-freebuff codebuff freebuff-session codebuff-session \
+freebuff codebuff freebuff-session codebuff-session hn hn-input \
 config staged staged-only no-verify verbose no-edit help version completions \
 -m --message --chat --chat-session --json -o --opencode --oc --agy --antigravity --agy-session \
 --claude --cc --claude-session --codex --codex-session \
 --devin --codeium --devin-session --codeium-session \
 --freebuff --codebuff --freebuff-session --codebuff-session \
+--hn --hn-input \
 -c --config -s --staged --no-verify --verbose -n --no-edit \
 --completions -h --help -v -V --version"
 
@@ -122,6 +123,8 @@ _mm() {
     '--codebuff[Copy the Freebuff / Codebuff last log commit message]' \
     '--freebuff-session[Use a specific Freebuff / Codebuff session]:session:_files' \
     '--codebuff-session[Use a specific Freebuff / Codebuff session]:session:_files' \
+    '--hn[Copy a message from a custom harness]' \
+    '--hn-input[Read the subject and body from a file]:file:_files' \
     '(-c --config)'{-c,--config}'[Use a specific commitlint config]:file:_files' \
     '(-s --staged)'{-s,--staged}'[Only use staged changes]' \
     '--no-verify[Bypass Git commit hooks]' \
@@ -130,7 +133,7 @@ _mm() {
     '--completions[Print a completion script]:shell:(bash zsh fish)' \
     '(-h --help)'{-h,--help}'[Show help and exit]' \
     '(-v -V --version)'{-v,-V,--version}'[Show the version and exit]' \
-    '*:option:(add all edit print json dry-run no-commit message chat from-chat chat-session opencode oc agy antigravity agy-session claude cc claude-session codex codex-session devin codeium devin-session codeium-session freebuff codebuff freebuff-session codebuff-session config staged staged-only no-verify verbose no-edit help version completions)'
+    '*:option:(add all edit print json dry-run no-commit message chat from-chat chat-session opencode oc agy antigravity agy-session claude cc claude-session codex codex-session devin codeium devin-session codeium-session freebuff codebuff freebuff-session codebuff-session hn hn-input config staged staged-only no-verify verbose no-edit help version completions)'
 }
 
 if [ "$funcstack[1]" = "_mm" ]; then
@@ -169,6 +172,8 @@ complete -c mm -l freebuff -d 'Copy the Freebuff / Codebuff last log commit mess
 complete -c mm -l codebuff -d 'Copy the Freebuff / Codebuff last log commit message'
 complete -c mm -l freebuff-session -r -F -d 'Use a specific Freebuff / Codebuff session'
 complete -c mm -l codebuff-session -r -F -d 'Use a specific Freebuff / Codebuff session'
+complete -c mm -l hn -d 'Copy a message from a custom harness'
+complete -c mm -l hn-input -r -F -d 'Read the subject and body from a file'
 complete -c mm -s c -l config -r -F -d 'Use a specific commitlint config'
 complete -c mm -s s -l staged -d 'Only use staged changes'
 complete -c mm -l no-verify -d 'Bypass Git commit hooks'
@@ -178,7 +183,7 @@ complete -c mm -l completions -x -a 'bash zsh fish' -d 'Print a completion scrip
 complete -c mm -s h -l help -d 'Show help and exit'
 complete -c mm -s v -l version -d 'Show the version and exit'
 complete -c mm -s V -l version -d 'Show the version and exit'
-complete -c mm -f -a 'add all edit print json dry-run no-commit message chat from-chat chat-session opencode oc agy antigravity agy-session claude cc claude-session codex codex-session devin codeium devin-session codeium-session freebuff codebuff freebuff-session codebuff-session config staged staged-only no-verify verbose no-edit help version completions' -d 'Long option without --'
+complete -c mm -f -a 'add all edit print json dry-run no-commit message chat from-chat chat-session opencode oc agy antigravity agy-session claude cc claude-session codex codex-session devin codeium devin-session codeium-session freebuff codebuff freebuff-session codebuff-session hn hn-input config staged staged-only no-verify verbose no-edit help version completions' -d 'Long option without --'
 "#;
 
 #[cfg(test)]
