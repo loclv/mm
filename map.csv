@@ -1,18 +1,34 @@
 name,description,path
 agents,AGENTS.md,AGENTS.md
-changelog,,CHANGELOG.md
+changelog,CHANGELOG,CHANGELOG.md
 cargo,,Cargo.lock
 cargo,,Cargo.toml
-readme,mm - Rust CLI,README.md
+,Formula,Formula/
+mm,,Formula/mm.rb
+license,,LICENSE
+readme,+++ b/README.md,README.md
 codedb,,codedb.snapshot
 ,Docs,docs/
-dev,Development,docs/dev.md
+commit-lint,Commitlint,docs/commit-lint.md
+dependencies,Dependencies,docs/dependencies.md
+development,Rust development.,docs/dev.md
+features,Features,docs/features.md
+ideals,Ideals,docs/ideals.md
+packaging,Packaging & Distribution,docs/packaging.md
 ref,References,docs/ref.md
+release,release new version,docs/release.md
+tasks,Tasks & Roadmap Ideas,docs/tasks.md
 usage,mm CLI usage,docs/usage.md
+,Examples,examples/
+release,Prepare a patch release: `cargo run --example release`.,examples/release.rs
+lefthook,,lefthook.jsonc
+logo,,logo.svg
+rumdl,,rumdl.toml
 ,Src,src/
-chat,Copy a commit message from an OpenCode chat session.,src/chat.rs
+chat,"Copy a commit message from an OpenCode, Antigravity, Claude Code, Codex, Devin, or Freebuff chat session.",src/chat.rs
 cli,Command-line interface for `mm`.,src/cli.rs
 commitlint,Read a project's commitlint configuration.,src/commitlint.rs
+completions,"Shell completion scripts for `bash`, `zsh`, and `fish`.",src/completions.rs
 config,Read the project's `mm.json` configuration.,src/config.rs
 conventional,Conventional Commit type detection.,src/conventional.rs
 generate,Build the commit message from parsed file changes.,src/generate.rs
