@@ -106,9 +106,10 @@ mm --add # Stage everything (including new files), then commit
 mm --edit # Open the editor before committing
 mm --staged # Use only staged changes
 mm --chat # Copy the current OpenCode, Antigravity, Claude Code, Codex, Devin, or Freebuff chat
-mm -o # Copy the current OpenCode session (same as --opencode)
+mm -o # Copy the current OpenCode session (same as --opencode or --oc)
 mm --agy # Copy the latest Antigravity log commit message
 mm --claude # Copy the latest Claude Code log commit message
+mm cc # Same as --claude (also `mm claude`)
 mm --codex # Copy the latest Codex log commit message
 mm codex # Same as --codex (long options may omit --, e.g. `mm print`)
 mm --devin # Copy the latest Devin / Cascade log commit message
@@ -155,11 +156,13 @@ when running without any staged changes. To disable this, set `"autoAdd": false`
 ```sh
 mm --chat --print # preview the message (auto-detects OpenCode, Antigravity, Claude Code, Codex, Devin, or Freebuff)
 mm --opencode --print # preview message from the current OpenCode session
+mm oc --print # same as `mm --opencode --print`
 mm -os --print # choose a recent OpenCode session and preview
 mm -cs --print # choose a recent Codex session and preview
 mm -as --print # choose a recent Antigravity session and preview
 mm --agy --print # preview message from the latest Antigravity log
 mm --claude --print # preview message from the latest Claude Code log
+mm cc --print # same as `mm --claude --print`
 mm --codex --print # preview message from the latest Codex log
 mm codex --print # same as `mm --codex --print`
 mm --devin --print # preview message from the latest Devin / Cascade log
@@ -167,12 +170,12 @@ mm --freebuff --print # preview message from the latest Freebuff / Codebuff log
 mm --freebuff # commit using the latest Freebuff / Codebuff log
 ```
 
-- OpenCode: `OPENCODE_SESSION_ID` selects the session; `--opencode` / `-o` forces OpenCode. The subject is the session title (or latest user prompt line), and the body is the last assistant message (or compaction summary).
+- OpenCode: `OPENCODE_SESSION_ID` selects the session; `--opencode` / `--oc` / `-o` forces OpenCode. The subject is the session title (or latest user prompt line), and the body is the last assistant message (or compaction summary).
 - Antigravity: Transcript logs from `~/.gemini/antigravity-ide/brain` (or `ANTIGRAVITY_CONVERSATION_ID`) are read. The subject is the latest user request line, and the body is the last assistant response.
-- Claude Code: Transcript logs from `~/.claude/projects/` (or `CLAUDE_SESSION_ID`) are read. The subject is the latest user prompt line, and the body is the last assistant text response.
+- Claude Code: `--claude` / `--cc` forces Claude Code. Transcript logs from `~/.claude/projects/` (or `CLAUDE_SESSION_ID`) are read. The subject is the latest user prompt line, and the body is the last assistant text response.
 - Codex: Transcript logs from `~/.codex/sessions/` (or `CODEX_SESSION_ID`) are read. The subject is the thread title from `session_index.jsonl` (or latest user prompt line), and the body is the last assistant response.
 - Devin / Codeium: Devin ATIF JSON/JSONL transcripts and Codeium Windsurf Cascade trajectory markdown files from `~/.local/share/devin/cli/transcripts`, `~/.config/devin`, `~/.devin`, `~/.codeium/windsurf/cascade` (or `DEVIN_HOME`, `DEVIN_SESSION_ID`) are read. The subject is the session title or latest user prompt line, and the body is the last assistant text response.
-- Freebuff / Codebuff: Chat transcripts from `~/.config/manicode/projects/<project>/chats/<chat-id>/chat-messages.json` (or `FREEBUFF_CONFIG_DIR`, `CODEBUFF_CONFIG_DIR`, `FREEBUFF_HOME`, or `FREEBUFF_SESSION_ID`) are read. The subject is the first user prompt line (or session title from `chat-meta.json`), and the body is the last assistant text response.
+- Freebuff / Codebuff: Chat transcripts from `~/.config/manicode/projects/<project>/chats/<chat-id>/chat-messages.json` (or `FREEBUFF_CONFIG_DIR`, `CODEBUFF_CONFIG_DIR`, `FREEBUFF_HOME`, or `FREEBUFF_SESSION_ID`) are read. Only a chat for the current repository path is copied. The subject is the first user prompt line (or session title from `chat-meta.json`), and the body is the last assistant text response.
 - `-os`, `-cs`, and `-as` let you choose from the five most recent OpenCode, Codex, or Antigravity sessions. The picker shows the session ID and title (or the first 32 characters of its first user prompt). OpenCode lists the current project; Codex and Antigravity list all projects. Add `--print` to preview without committing.
 - `--agy-session <ID>`, `--claude-session <ID>`, `--codex-session <ID>`, `--devin-session <ID>`, `--freebuff-session <ID>`, or `--chat-session <ID>` selects a specific session or transcript path.
 - `--message` overrides the subject; the copied message remains the body.

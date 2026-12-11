@@ -64,8 +64,8 @@ Usage:
   mm [options]
 
 Long option names may be written without the leading `--`, so `mm codex -p`
-is the same as `mm --codex --print`. Assistant names (opencode, agy,
-antigravity, claude, codex, devin, codeium, freebuff, codebuff) select a chat
+is the same as `mm --codex --print`. Assistant names (opencode, oc, agy,
+antigravity, claude, cc, codex, devin, codeium, freebuff, codebuff) select a chat
 source just like their flags.
 
 By default, staged changes are used. If nothing is staged, all changes (including
@@ -99,11 +99,11 @@ Options:
       --chat # Copy the chat title and last message (OpenCode, Antigravity, Claude Code, Codex, Devin, or Freebuff)
       --chat-session <ID> # Use a specific session ID or transcript path (implies --chat)
       -os # Choose from the five most recent OpenCode sessions
-      -o, --opencode # Copy the OpenCode session title and last message (implies --chat)
+      -o, --opencode, --oc # Copy the OpenCode session title and last message (implies --chat)
       --agy, --antigravity # Copy the Antigravity last log commit message (implies --chat)
       -as # Choose from the five most recent Antigravity sessions
       --agy-session <ID> # Use a specific Antigravity conversation (implies --agy)
-      --claude # Copy the Claude Code last log commit message (implies --chat)
+      --claude, --cc # Copy the Claude Code last log commit message (implies --chat)
       --claude-session <ID> # Use a specific Claude Code session (implies --claude)
       --codex # Copy the Codex last log commit message (implies --chat)
       -cs # Choose from the five most recent Codex sessions
@@ -126,8 +126,10 @@ Examples:
   mm --add # Include new files, then commit
   mm --chat --print # Preview the message copied from the current chat
   mm --opencode --print # Preview the message copied from OpenCode
+  mm oc --print # Same as `mm --opencode --print`
   mm --agy --print # Preview the message copied from Antigravity's last log
   mm --claude --print # Preview the message copied from Claude Code's last log
+  mm cc --print # Same as `mm --claude --print`
   mm --codex --print # Preview the message copied from Codex's last log
   mm codex --print # Same as `mm --codex --print`
   mm --devin --print # Preview the message copied from Devin's last log
@@ -151,10 +153,12 @@ pub(crate) const BARE_OPTIONS: &[&str] = &[
     "from-chat",
     "chat-session",
     "opencode",
+    "oc",
     "agy",
     "antigravity",
     "agy-session",
     "claude",
+    "cc",
     "claude-session",
     "codex",
     "codex-session",
@@ -228,7 +232,7 @@ pub fn parse_args(args: &[String]) -> Result<Command, String> {
             }
             "-s" | "--staged" | "--staged-only" => options.staged_only = true,
             "--chat" | "--from-chat" => options.chat = true,
-            "-o" | "--opencode" => select_agent(&mut options, chat::Agent::OpenCode),
+            "-o" | "--opencode" | "--oc" => select_agent(&mut options, chat::Agent::OpenCode),
             "-os" => {
                 select_agent(&mut options, chat::Agent::OpenCode);
                 options.pick_session = true;
@@ -250,7 +254,7 @@ pub fn parse_args(args: &[String]) -> Result<Command, String> {
                 select_agent(&mut options, chat::Agent::Antigravity);
                 options.chat_session = Some(value.clone());
             }
-            "--claude" => select_agent(&mut options, chat::Agent::Claude),
+            "--claude" | "--cc" => select_agent(&mut options, chat::Agent::Claude),
             "--claude-session" => {
                 index += 1;
                 let value = args
@@ -945,9 +949,11 @@ mod tests {
     fn parses_positional_agent_names() {
         for (name, agent) in [
             ("opencode", chat::Agent::OpenCode),
+            ("oc", chat::Agent::OpenCode),
             ("agy", chat::Agent::Antigravity),
             ("antigravity", chat::Agent::Antigravity),
             ("claude", chat::Agent::Claude),
+            ("cc", chat::Agent::Claude),
             ("codex", chat::Agent::Codex),
             ("devin", chat::Agent::Devin),
             ("codeium", chat::Agent::Devin),

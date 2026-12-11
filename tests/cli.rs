@@ -2343,6 +2343,82 @@ fn copies_freebuff_last_log_with_codebuff_flag() {
 }
 
 #[test]
+fn copies_freebuff_log_with_bare_freebuff_name() {
+    let repo = Repo::new();
+    repo.write("foo.txt", "new\n");
+    repo.git(&["add", "foo.txt"]);
+
+    let fb_dir = std::env::temp_dir().join(format!("mm-test-fb-bare-{}", std::process::id()));
+    let repo_name = repo.path().file_name().unwrap().to_string_lossy();
+    let chat_dir = fb_dir
+        .join("projects")
+        .join(&*repo_name)
+        .join("chats")
+        .join("chat-bare");
+    fs::create_dir_all(&chat_dir).unwrap();
+
+    let transcript = r#"[
+        {"variant":"user","content":"support bare freebuff name"},
+        {"variant":"ai","content":"Supported the bare Freebuff name."}
+    ]"#;
+    fs::write(chat_dir.join("chat-messages.json"), transcript).unwrap();
+
+    let fb_dir_text = fb_dir.to_string_lossy().into_owned();
+    let envs = [("FREEBUFF_CONFIG_DIR", fb_dir_text.as_str())];
+    let removed = ["FREEBUFF_SESSION_ID", "CODEBUFF_SESSION_ID"];
+
+    let bare = repo.mm_with_env_and_remove(&["freebuff", "--print"], &envs, &removed);
+    let dashed = repo.mm_with_env_and_remove(&["--freebuff", "--print"], &envs, &removed);
+
+    assert!(bare.status.success(), "{}", stderr(&bare));
+    assert!(dashed.status.success(), "{}", stderr(&dashed));
+    assert_eq!(stdout(&bare), stdout(&dashed));
+    assert_eq!(
+        stdout(&bare),
+        "support bare freebuff name\n\nSupported the bare Freebuff name."
+    );
+
+    let _ = fs::remove_dir_all(fb_dir);
+}
+
+#[test]
+fn freebuff_skips_a_chat_from_another_project_path() {
+    let other = Repo::new();
+    other.write("other.txt", "other\n");
+    other.git(&["add", "other.txt"]);
+
+    let fb_dir = std::env::temp_dir().join(format!("mm-test-fb-other-{}", std::process::id()));
+    let other_name = other.path().file_name().unwrap().to_string_lossy();
+    let chat_dir = fb_dir
+        .join("projects")
+        .join(&*other_name)
+        .join("chats")
+        .join("chat-other");
+    fs::create_dir_all(&chat_dir).unwrap();
+
+    let transcript = r#"[
+        {"variant":"user","content":"message from another project"},
+        {"variant":"ai","content":"This belongs to a different working directory."}
+    ]"#;
+    fs::write(chat_dir.join("chat-messages.json"), transcript).unwrap();
+
+    let repo = Repo::new();
+    repo.write("foo.txt", "new\n");
+    repo.git(&["add", "foo.txt"]);
+
+    let output = repo.mm_with_env_and_remove(
+        &["freebuff", "--print"],
+        &[("FREEBUFF_CONFIG_DIR", &fb_dir.to_string_lossy())],
+        &["FREEBUFF_SESSION_ID", "CODEBUFF_SESSION_ID"],
+    );
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(stdout(&output), "feat: create foo.txt");
+
+    let _ = fs::remove_dir_all(fb_dir);
+}
+
+#[test]
 fn copies_freebuff_log_with_freebuff_session() {
     let repo = Repo::new();
     repo.write("foo.txt", "new\n");

@@ -89,11 +89,11 @@ mm # generate and commit
 | Any long option without `--` | Long option names may omit the leading `--`, e.g. `mm print`, `mm staged`, `mm message 'fix: x'`, or `mm codex-session ses_123` |
 | `--chat-session <ID>` | Use a specific session ID or transcript path; implies `--chat` |
 | `-os` | Choose one of the five most recent OpenCode sessions in the current project |
-| `-o`, `--opencode` | Copy the OpenCode session title and last message; implies `--chat` |
+| `-o`, `--opencode`, `--oc` | Copy the OpenCode session title and last message; implies `--chat` |
 | `--agy`, `--antigravity` | Copy the Antigravity last log commit message; implies `--chat` |
 | `-as` | Choose one of the five most recent Antigravity sessions |
 | `--agy-session <ID>` | Use a specific Antigravity conversation or transcript; implies `--agy` |
-| `--claude` | Copy the Claude Code last log commit message; implies `--chat` |
+| `--claude`, `--cc` | Copy the Claude Code last log commit message; implies `--chat` |
 | `--claude-session <ID>` | Use a specific Claude Code session or transcript; implies `--claude` |
 | `--codex` | Copy the Codex last log commit message; implies `--chat` |
 | `-cs` | Choose one of the five most recent Codex sessions |
@@ -211,22 +211,25 @@ unrelated: it overrides the commitlint configuration file.
 
 `mm` can extract the commit message directly from local assistant chats:
 
-- OpenCode: OpenCode exports sessions using its `opencode` CLI. When `mm` runs inside an OpenCode session, `OPENCODE_SESSION_ID` identifies the current chat. Pass `--opencode` / `-o` to force OpenCode when other assistant logs are also present.
+- OpenCode: OpenCode exports sessions using its `opencode` CLI. When `mm` runs inside an OpenCode session, `OPENCODE_SESSION_ID` identifies the current chat. Pass `--opencode` / `--oc` / `-o` to force OpenCode when other assistant logs are also present.
 - Antigravity: Antigravity saves conversation transcripts in `~/.gemini/antigravity-ide/brain/<ID>/.system_generated/logs/transcript.jsonl`. When running inside Antigravity (or when `ANTIGRAVITY_CONVERSATION_ID` is set), or via `--agy`, `mm` reads the conversation log.
-- Claude Code: Claude Code saves session transcripts in `~/.claude/projects/<encoded-project-path>/<session-id>.jsonl` (or under `CLAUDE_CONFIG_DIR`). When running inside Claude Code (or when `CLAUDE_SESSION_ID` is set), or via `--claude`, `mm` reads the session log.
+- Claude Code: Claude Code saves session transcripts in `~/.claude/projects/<encoded-project-path>/<session-id>.jsonl` (or under `CLAUDE_CONFIG_DIR`). When running inside Claude Code (or when `CLAUDE_SESSION_ID` is set), or via `--claude` / `--cc`, `mm` reads the session log.
 - Codex: OpenAI Codex saves session transcripts in `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl.zst` (or `.jsonl`, under `CODEX_HOME`). When running inside Codex (or when `CODEX_SESSION_ID` is set), or via `--codex`, `mm` reads the session log.
 - Devin / Codeium: Devin CLI sessions from the SQLite database at `~/.local/share/devin/cli/sessions.db`, plus ATIF JSON/JSONL transcripts and Codeium Windsurf Cascade trajectory markdown files from `~/.local/share/devin/cli/transcripts`, `~/.config/devin`, `~/.devin/transcripts`, `~/.devin/sessions`, `~/.codeium/windsurf/cascade` (or under `DEVIN_HOME`, `DEVIN_SESSION_ID`, `DEVIN_SESSIONS_DB`). When running inside Devin or Windsurf Cascade, or via `--devin` / `--codeium`, `mm` reads the most recent matching session.
-- Freebuff / Codebuff: Chat transcripts from `~/.config/manicode/projects/<project>/chats/<chat-id>/chat-messages.json` (or under `FREEBUFF_CONFIG_DIR`, `CODEBUFF_CONFIG_DIR`, `FREEBUFF_HOME`, or `FREEBUFF_SESSION_ID`). When running inside Freebuff / Codebuff, or via `--freebuff` / `--codebuff`, `mm` reads the chat messages.
+- Freebuff / Codebuff: Chat transcripts from `~/.config/manicode/projects/<project>/chats/<chat-id>/chat-messages.json` (or under `FREEBUFF_CONFIG_DIR`, `CODEBUFF_CONFIG_DIR`, `FREEBUFF_HOME`, or `FREEBUFF_SESSION_ID`). When running inside Freebuff / Codebuff, or via `--freebuff` / `--codebuff`, `mm` reads the chat messages. The chat must belong to the current repository path: `mm` does not copy a chat from another project.
 
 ```sh
 mm --chat --print # preview copied message (auto-detects OpenCode, Antigravity, Claude Code, Codex, Devin, or Freebuff)
 mm --opencode --print # preview message from the current OpenCode session
+mm oc --print # same as `mm --opencode --print`
 mm --agy --print # preview message from the latest Antigravity log
 mm --claude --print # preview message from the latest Claude Code log
+mm cc --print # same as `mm --claude --print`
 mm --codex --print # preview message from the latest Codex log
 mm codex --print # same as `mm --codex --print`
 mm --devin --print # preview message from the latest Devin / Cascade log
 mm --freebuff --print # preview message from the latest Freebuff / Codebuff log
+mm freebuff --print # same as `mm --freebuff --print`
 mm --freebuff # commit using the latest Freebuff / Codebuff log
 ```
 
@@ -240,9 +243,9 @@ The message is built like this:
   - For Devin / Codeium, the session title is used if available; otherwise the first line of the latest user prompt is used. If absent, the first line of the assistant message is used.
   - For Freebuff / Codebuff, the first user prompt (or session title from `chat-meta.json` if available) is used. If absent, the first line of the assistant message is used.
 - Body: The last assistant response (`PLANNER_RESPONSE`, Claude Code text message, Codex assistant message/task completion, Devin assistant message, Freebuff assistant message, or OpenCode assistant text message). Tool calls, reasoning/thinking, and metadata are excluded.
-- `--opencode` or `-o` forces copying from OpenCode (`OPENCODE_SESSION_ID`, or a session passed with `--chat-session`).
+- `--opencode`, `--oc`, or `-o` forces copying from OpenCode (`OPENCODE_SESSION_ID`, or a session passed with `--chat-session`).
 - `--agy` or `--antigravity` forces copying from Antigravity logs.
-- `--claude` forces copying from Claude Code logs.
+- `--claude` or `--cc` forces copying from Claude Code logs.
 - `--codex` forces copying from Codex logs.
 - `--devin` or `--codeium` forces copying from Devin / Codeium logs.
 - `--freebuff` or `--codebuff` forces copying from Freebuff / Codebuff logs.
@@ -292,6 +295,7 @@ mm -e # review the message in an editor
 mm --no-verify # bypass Git hooks
 mm --chat # copy the current OpenCode or Antigravity chat
 mm --opencode --print # preview the current OpenCode session
+mm oc --print # same as `mm --opencode --print`
 mm --agy --print # preview the last Antigravity conversation log
 mm --agy-session conv-123 # commit with a specific Antigravity conversation
 mm --devin --print # preview the last Devin / Cascade conversation log

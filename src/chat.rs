@@ -3983,33 +3983,34 @@ pub fn find_matching_freebuff_log(root: &Path) -> Option<(String, PathBuf)> {
 }
 
 /// Find the latest Freebuff / Codebuff session log.
+///
+/// When a repository root is known, only a chat recorded for that path is
+/// returned. A chat from another project belongs to a different working
+/// directory, so copying it would not describe the current changes.
 pub fn find_latest_freebuff_log(repo_root: Option<&Path>) -> Option<(String, PathBuf)> {
-    if let Some(root) = repo_root
-        && let Some(matched) = find_matching_freebuff_log(root)
-    {
-        return Some(matched);
+    if let Some(root) = repo_root {
+        return find_matching_freebuff_log(root);
     }
 
-    let dirs = freebuff_config_dirs();
     let mut project_candidates: Vec<(SystemTime, String, PathBuf)> = Vec::new();
     let mut other_candidates: Vec<(SystemTime, String, PathBuf)> = Vec::new();
 
-    for config_dir in &dirs {
+    for config_dir in &freebuff_config_dirs() {
         collect_freebuff_candidates_in(
             config_dir,
-            repo_root,
+            None,
             &mut project_candidates,
             &mut other_candidates,
         );
     }
 
-    if !other_candidates.is_empty() {
-        other_candidates.sort_by_key(|a| std::cmp::Reverse(a.0));
-        let (_, id, path) = other_candidates.remove(0);
-        return Some((id, path));
-    }
+    project_candidates.append(&mut other_candidates);
+    project_candidates.sort_by_key(|a| std::cmp::Reverse(a.0));
 
-    None
+    project_candidates
+        .into_iter()
+        .next()
+        .map(|(_, id, path)| (id, path))
 }
 
 /// Resolve a Freebuff session inside a configuration directory.

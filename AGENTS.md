@@ -44,7 +44,7 @@ Chat mode falls back to the full path-based pipeline if copying from chat fails.
   rules, and `commitlint.rs` handles discovery/loading.
 - `chat.rs` loads chat context from OpenCode, Antigravity, Claude Code, Codex, Devin / Codeium, or Freebuff / Codebuff.
   - OpenCode: shells out to `opencode session export <id>` and parses its JSON.
-    `--opencode` / `-o` forces OpenCode when other agent logs are also present.
+    `--opencode` / `--oc` / `-o` forces OpenCode when other agent logs are also present.
     Auto-detection prioritizes sessions matching the repository working directory
     (via storage projects/sessions or session list).
     `--chat` uses the session title as the subject and copies the last assistant
@@ -62,7 +62,7 @@ Chat mode falls back to the full path-based pipeline if copying from chat fails.
     last assistant message (`PLANNER_RESPONSE`).
   - Claude Code: parses JSON Lines transcripts from
     `~/.claude/projects/<encoded-project-path>/<session-id>.jsonl` (or `CLAUDE_CONFIG_DIR`).
-    `--claude` forces Claude Code mode; `--claude-session` selects a specific session
+    `--claude` / `--cc` forces Claude Code mode; `--claude-session` selects a specific session
     ID or file path. Auto-detection matches the repository working directory.
     The subject is the first line of the latest user prompt (ignoring tool results),
     falling back to the first line of the assistant message. The body is the text content
@@ -89,6 +89,8 @@ Chat mode falls back to the full path-based pipeline if copying from chat fails.
     `FREEBUFF_CONFIG_DIR`, `CODEBUFF_CONFIG_DIR`, `FREEBUFF_HOME`, `CODEBUFF_HOME`, `FREEBUFF_SESSION_ID`, `CODEBUFF_SESSION_ID`).
     `--freebuff` / `--codebuff` forces Freebuff mode; `--freebuff-session` / `--codebuff-session` selects a
     specific session ID or file path. Auto-detection prioritizes logs matching the repository path.
+    Copying uses only a chat for the current repository path (the project folder
+    matching the repository directory); other projects' chats are not copied.
     The subject uses `title` from `chat-meta.json` if available, falling back to the first line of the user prompt,
     falling back to the assistant message. The body is the text content from the last assistant message (excluding reasoning blocks and `<think>` tags).
   - Smart body sanitization strips conversational filler (e.g. "Sure! I will help you with...", "Here is a summary:"),

@@ -73,12 +73,12 @@ _mm() {
     local opts="\
 -a --add -e --edit -p --print -d --dry-run -as -cs -os \
 add all edit print json dry-run no-commit message chat from-chat chat-session \
-opencode agy antigravity agy-session claude claude-session codex codex-session \
+opencode oc agy antigravity agy-session claude cc claude-session codex codex-session \
 devin codeium devin-session codeium-session \
 freebuff codebuff freebuff-session codebuff-session \
 config staged staged-only no-verify verbose no-edit help version completions \
--m --message --chat --chat-session --json -o --opencode --agy --antigravity --agy-session \
---claude --claude-session --codex --codex-session \
+-m --message --chat --chat-session --json -o --opencode --oc --agy --antigravity --agy-session \
+--claude --cc --claude-session --codex --codex-session \
 --devin --codeium --devin-session --codeium-session \
 --freebuff --codebuff --freebuff-session --codebuff-session \
 -c --config -s --staged --no-verify --verbose -n --no-edit \
@@ -106,11 +106,11 @@ _mm() {
     '(-m --message)'{-m,--message}'[Merge the description with an existing message]:message:' \
     '--chat[Copy the chat title and last assistant message]' \
     '--chat-session[Use a specific session ID or transcript path]:session:_files' \
-    '(-o --opencode)'{-o,--opencode}'[Copy the OpenCode session title and last message]' \
+    '(-o --opencode --oc)'{-o,--opencode,--oc}'[Copy the OpenCode session title and last message]' \
     '--agy[Copy the Antigravity last log commit message]' \
     '--antigravity[Copy the Antigravity last log commit message]' \
     '--agy-session[Use a specific Antigravity conversation]:conversation:_files' \
-    '--claude[Copy the Claude Code last log commit message]' \
+    {--claude,--cc}'[Copy the Claude Code last log commit message]' \
     '--claude-session[Use a specific Claude Code session]:session:_files' \
     '--codex[Copy the Codex last log commit message]' \
     '--codex-session[Use a specific Codex session]:session:_files' \
@@ -130,7 +130,7 @@ _mm() {
     '--completions[Print a completion script]:shell:(bash zsh fish)' \
     '(-h --help)'{-h,--help}'[Show help and exit]' \
     '(-v -V --version)'{-v,-V,--version}'[Show the version and exit]' \
-    '*:option:(add all edit print json dry-run no-commit message chat from-chat chat-session opencode agy antigravity agy-session claude claude-session codex codex-session devin codeium devin-session codeium-session freebuff codebuff freebuff-session codebuff-session config staged staged-only no-verify verbose no-edit help version completions)'
+    '*:option:(add all edit print json dry-run no-commit message chat from-chat chat-session opencode oc agy antigravity agy-session claude cc claude-session codex codex-session devin codeium devin-session codeium-session freebuff codebuff freebuff-session codebuff-session config staged staged-only no-verify verbose no-edit help version completions)'
 }
 
 if [ "$funcstack[1]" = "_mm" ]; then
@@ -152,10 +152,12 @@ complete -c mm -s m -l message -r -d 'Merge the description with an existing mes
 complete -c mm -l chat -d 'Copy the chat title and last assistant message'
 complete -c mm -l chat-session -r -F -d 'Use a specific session ID or transcript path'
 complete -c mm -s o -l opencode -d 'Copy the OpenCode session title and last message'
+complete -c mm -l oc -d 'Copy the OpenCode session title and last message'
 complete -c mm -l agy -d 'Copy the Antigravity last log commit message'
 complete -c mm -l antigravity -d 'Copy the Antigravity last log commit message'
 complete -c mm -l agy-session -r -F -d 'Use a specific Antigravity conversation'
 complete -c mm -l claude -d 'Copy the Claude Code last log commit message'
+complete -c mm -l cc -d 'Copy the Claude Code last log commit message'
 complete -c mm -l claude-session -r -F -d 'Use a specific Claude Code session'
 complete -c mm -l codex -d 'Copy the Codex last log commit message'
 complete -c mm -l codex-session -r -F -d 'Use a specific Codex session'
@@ -176,7 +178,7 @@ complete -c mm -l completions -x -a 'bash zsh fish' -d 'Print a completion scrip
 complete -c mm -s h -l help -d 'Show help and exit'
 complete -c mm -s v -l version -d 'Show the version and exit'
 complete -c mm -s V -l version -d 'Show the version and exit'
-complete -c mm -f -a 'add all edit print json dry-run no-commit message chat from-chat chat-session opencode agy antigravity agy-session claude claude-session codex codex-session devin codeium devin-session codeium-session freebuff codebuff freebuff-session codebuff-session config staged staged-only no-verify verbose no-edit help version completions' -d 'Long option without --'
+complete -c mm -f -a 'add all edit print json dry-run no-commit message chat from-chat chat-session opencode oc agy antigravity agy-session claude cc claude-session codex codex-session devin codeium devin-session codeium-session freebuff codebuff freebuff-session codebuff-session config staged staged-only no-verify verbose no-edit help version completions' -d 'Long option without --'
 "#;
 
 #[cfg(test)]
