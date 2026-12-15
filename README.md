@@ -60,6 +60,8 @@ Support for ...
 ...
 ```
 
+Docs: <https://mmess-7um.pages.dev/>
+
 ## Install
 
 ### Homebrew / nanobrew (macOS & Linux)
