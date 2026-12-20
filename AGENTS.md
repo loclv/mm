@@ -39,6 +39,15 @@ Chat mode falls back to the full path-based pipeline if copying from chat fails.
   when no changes are staged. `MessageFormat` in `generate.rs`
   implements the format switch, with `chore` as the fallback type for unknown or mixed
   paths.
+- `project_init_desc` in `generate.rs` yields an init message (no diff-comment body)
+  such as `feat: init bun project` when all changes are additions that include the
+  files of a `PROJECT_INITS` entry (Python, Go, Java, Rust, PHP, Ruby, frontend, Bun,
+  Node.js, then general). `name` and `name.*` match at the repository root, `*.ext` in any directory.
+  First match wins, so keep specific entries before general ones.
+- `is_dependency_update` in `generate.rs` yields `build(deps): update dependencies`
+  when the only changes are updates to files from `DEPENDENCY_FILES`, in any directory,
+  including at least one manifest with its own lock file. A version bump that touches
+  only `Cargo.toml` and `Cargo.lock` gets this message too; paths cannot tell them apart.
 - `conventional.rs` picks types from paths, checking specific categories before
   general ones. `message.rs` owns wording, `policy.rs` translates commitlint
   rules, and `commitlint.rs` handles discovery/loading.

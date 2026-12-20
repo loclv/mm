@@ -90,9 +90,10 @@ const PACKAGE_NAMES: &[&str] = &[
     "requirements-test.txt",
     "test-requirements.txt",
     "Pipfile",
-    "Pipefile.lock",
+    "Pipfile.lock",
     "poetry.toml",
     "poetry.lock",
+    "uv.lock",
     "pyproject.toml",
     "setup.py",
     "setup.cfg",
@@ -103,6 +104,9 @@ const PACKAGE_NAMES: &[&str] = &[
     "package-lock.json",
     "shrinkwrap.json",
     "yarn.lock",
+    "pnpm-lock.yaml",
+    "bun.lock",
+    "bun.lockb",
     // PHP
     "composer.json",
     "composer.lock",
@@ -182,7 +186,7 @@ const CONFIG_NAMES: &[&str] = &[
     ".env",
     ".env.dev",
     ".env.prod",
-    ".env.tempate",
+    ".env.template",
 ];
 
 const CI_DIRS: &[&str] = &[".circleci", ".github/workflows"];
@@ -430,6 +434,20 @@ mod tests {
             prefix('M', "Cargo.lock"),
             ConventionalType::BuildDependencies
         );
+        for lockfile in [
+            "yarn.lock",
+            "pnpm-lock.yaml",
+            "bun.lock",
+            "bun.lockb",
+            "Pipfile.lock",
+            "uv.lock",
+        ] {
+            assert_eq!(
+                prefix('M', lockfile),
+                ConventionalType::BuildDependencies,
+                "{lockfile}"
+            );
+        }
     }
 
     #[test]
@@ -447,6 +465,7 @@ mod tests {
         assert_eq!(prefix('M', "Makefile"), ConventionalType::Build);
         assert_eq!(prefix('M', ".gitignore"), ConventionalType::Chore);
         assert_eq!(prefix('M', "tsconfig.json"), ConventionalType::Chore);
+        assert_eq!(prefix('A', ".env.template"), ConventionalType::Chore);
     }
 
     #[test]

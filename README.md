@@ -190,12 +190,13 @@ mm hn --hn-input msg.txt --print # preview a message from a custom harness
 ### How changes are selected
 
 1. If anything is staged, only staged changes are used.
-2. Otherwise, tracked changes in the working tree are used and the commit is run
-   as `git commit -m MSG .`.
-3. Untracked files are ignored unless `--add` is passed.
+2. Otherwise, all changes (including untracked files) are staged and committed.
+3. With `"autoAdd": false` in `mm.json`, step 2 uses only tracked changes and the
+   commit is run as `git commit -m MSG .`. Untracked files are then ignored unless
+   `--add` is passed, which matches the original `gacm` behaviour.
 
-This matches the original `gacm` behaviour. Use `--print` when you want to see
-the message without changing the repository.
+Use `--print` when you want to see the message without changing the repository. It
+never stages anything, so untracked files are not part of the preview.
 
 ### commitlint configuration
 
@@ -249,6 +250,34 @@ mm --print
 
 ### Message rules
 
+- New project: when every change is a new file and these are created at the
+  repository root, or anywhere for `*.ext` patterns (the first match wins):
+  - `feat: init python project`: `.python-version` and `pyproject.toml`
+  - `feat: init golang project`: `go.mod` and one of `go.sum`, `.gitignore`, `*.go`
+  - `feat: init java project`: `pom.xml`, `build.gradle(.kts)` or
+    `settings.gradle(.kts)`, and a `*.java` file
+  - `feat: init rust project`: `Cargo.toml` and a `*.rs` file
+  - `feat: init php project`: `composer.json` and a `*.php` file
+  - `feat: init ruby project`: `Gemfile` and a `*.rb` file
+  - `feat: init frontend project`: `package.json` and one of `index.html`,
+    `angular.json`, an Astro, Next.js, Nuxt, Svelte or Vite config, `*.jsx`,
+    `*.tsx`, `*.vue`, `*.svelte`, `*.astro`; or, for a static site, `index.html`
+    and a `*.css` or `*.js` file
+  - `feat: init bun project`: `package.json` and one of `bun.lock`, `bun.lockb`,
+    `bunfig.toml`
+  - `feat: init nodejs project`: `package.json` and one of `package-lock.json`,
+    `yarn.lock`, `pnpm-lock.yaml`, `.nvmrc`, `.node-version`, `.gitignore`
+  - `feat: init project`: `.gitignore` and `README.md`
+- Dependencies: `build(deps): update dependencies` when the only changes are
+  updates to dependency files, in any directory, with at least one of these pairs:
+  - `package.json` and `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock`,
+    `pnpm-lock.yaml`, `bun.lock` or `bun.lockb`
+  - `Cargo.toml` and `Cargo.lock`
+  - `go.mod` and `go.sum`
+  - `pyproject.toml` and `uv.lock` or `poetry.lock`
+  - `Pipfile` and `Pipfile.lock`
+  - `Gemfile` and `Gemfile.lock`
+  - `composer.json` and `composer.lock`
 - One file: `feat: create foo.rs`, `docs: update README.md`,
   `chore: delete old.txt`, `chore: rename a.rs to b.rs`
 - Two to four files: names are listed grouped by action, e.g. `update src/main.rs and src/lib.rs`

@@ -163,15 +163,53 @@ Generated headers follow the
 [Conventional Commits specification](https://www.conventionalcommits.org/en/v1.0.0/#specification)
 by default:
 
+- New project: when every change is a new file and these are created at the
+  repository root, or anywhere for `*.ext` patterns (the first match wins):
+  - `feat: init python project`: `.python-version` and `pyproject.toml`
+  - `feat: init golang project`: `go.mod` and one of `go.sum`, `.gitignore`, `*.go`
+  - `feat: init java project`: `pom.xml`, `build.gradle(.kts)` or
+    `settings.gradle(.kts)`, and a `*.java` file
+  - `feat: init rust project`: `Cargo.toml` and a `*.rs` file
+  - `feat: init php project`: `composer.json` and a `*.php` file
+  - `feat: init ruby project`: `Gemfile` and a `*.rb` file
+  - `feat: init frontend project`: `package.json` and one of `index.html`,
+    `angular.json`, an Astro, Next.js, Nuxt, Svelte or Vite config, `*.jsx`,
+    `*.tsx`, `*.vue`, `*.svelte`, `*.astro`; or, for a static site, `index.html`
+    and a `*.css` or `*.js` file
+  - `feat: init bun project`: `package.json` and one of `bun.lock`, `bun.lockb`,
+    `bunfig.toml`
+  - `feat: init nodejs project`: `package.json` and one of `package-lock.json`,
+    `yarn.lock`, `pnpm-lock.yaml`, `.nvmrc`, `.node-version`, `.gitignore`
+  - `feat: init project`: `.gitignore` and `README.md`
+
+  Code comments are not appended to these messages.
+
+- Dependencies: `build(deps): update dependencies` when the only changes are
+  updates to dependency files, in any directory, with at least one of these pairs:
+  - `package.json` and `package-lock.json`, `npm-shrinkwrap.json`, `yarn.lock`,
+    `pnpm-lock.yaml`, `bun.lock` or `bun.lockb`
+  - `Cargo.toml` and `Cargo.lock`
+  - `go.mod` and `go.sum`
+  - `pyproject.toml` and `uv.lock` or `poetry.lock`
+  - `Pipfile` and `Pipfile.lock`
+  - `Gemfile` and `Gemfile.lock`
+  - `composer.json` and `composer.lock`
+
 - One file: `feat: create foo.rs`, `docs: update README.md`,
   `chore: delete old.txt`, or `chore: rename a.rs to b.rs`.
+
 - Two to four files: names are listed grouped by action, for example
   `chore: update src/main.rs and src/lib.rs` or `docs: update guide.md and create api.md`.
+
 - Five or more files: counts are used with a hint to the first changed path, for example `chore: update 5 files, path: src/main.rs...`.
+
 - Types come from the path: docs, tests, CI, dependencies (`build(deps)`), build
   files, and configuration (`chore`).
+
 - A new file with no other match is a `feat`.
+
 - Renames, moves, and deletions are `chore`.
+
 - When no type can be inferred, or the changed paths disagree, the type is
   `chore`.
 

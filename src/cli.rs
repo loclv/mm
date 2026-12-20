@@ -672,7 +672,9 @@ fn generate_auto_message(
 
     let mut message = generate_msg_with_policy(files, options.message.as_deref(), &policy, format)?;
 
-    if !diff_comments.is_empty() {
+    // Comments in a new project's files (such as `.gitignore` section headings)
+    // say nothing about the commit, so an init message stays a single line.
+    if !diff_comments.is_empty() && crate::generate::project_init_desc(files).is_none() {
         message = format!("{message}\n\n{diff_comments}");
     }
 

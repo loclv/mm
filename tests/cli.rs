@@ -244,6 +244,172 @@ fn commits_staged_changes() {
 }
 
 #[test]
+fn commits_the_first_files_of_a_project_as_init() {
+    let repo = Repo::new();
+    // Drop the fixture's commit so that the repository has no history.
+    repo.git(&["update-ref", "-d", "HEAD"]);
+    repo.write(".gitignore", "# Build output\ntarget/\n");
+    repo.write("src/main.rs", "// Entry point.\nfn main() {}\n");
+    repo.git(&["add", "-A"]);
+
+    let output = repo.mm(&["--print"]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(stdout(&output), "feat: init project");
+
+    let output = repo.mm(&[]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(
+        repo.git(&["log", "-1", "--format=%B"]),
+        "feat: init project"
+    );
+    assert_eq!(repo.commit_count(), 1);
+}
+
+#[test]
+fn commits_the_first_files_of_a_python_project_as_init() {
+    let repo = Repo::new();
+    repo.write(".python-version", "3.13\n");
+    repo.write("pyproject.toml", "# Metadata\n[project]\nname = \"demo\"\n");
+    repo.git(&["add", "-A"]);
+
+    let output = repo.mm(&[]);
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(
+        repo.git(&["log", "-1", "--format=%B"]),
+        "feat: init python project"
+    );
+}
+
+#[test]
+fn commits_the_first_files_of_javascript_projects_as_init() {
+    for (lockfile, expected) in [
+        ("package-lock.json", "feat: init nodejs project"),
+        ("bun.lock", "feat: init bun project"),
+    ] {
+        let repo = Repo::new();
+        repo.write(".gitignore", "# Dependencies\nnode_modules/\n");
+        repo.write("package.json", "{ \"name\": \"demo\" }\n");
+        repo.write(lockfile, "{}\n");
+        repo.git(&["add", "-A"]);
+
+        let output = repo.mm(&[]);
+
+        assert!(output.status.success(), "{}", stderr(&output));
+        assert_eq!(repo.git(&["log", "-1", "--format=%B"]), expected);
+    }
+}
+
+#[test]
+fn commits_the_first_files_of_go_and_java_projects_as_init() {
+    for (build_file, source, expected) in [
+        ("go.mod", "cmd/app/main.go", "feat: init golang project"),
+        (
+            "pom.xml",
+            "src/main/java/demo/Main.java",
+            "feat: init java project",
+        ),
+    ] {
+        let repo = Repo::new();
+        repo.write(".gitignore", "# Build output\nout/\n");
+        repo.write(build_file, "demo\n");
+        repo.write(source, "// Entry point.\n");
+        repo.git(&["add", "-A"]);
+
+        let output = repo.mm(&[]);
+
+        assert!(output.status.success(), "{}", stderr(&output));
+        assert_eq!(repo.git(&["log", "-1", "--format=%B"]), expected);
+    }
+}
+
+#[test]
+fn commits_the_first_files_of_a_frontend_project_as_init() {
+    let repo = Repo::new();
+    repo.write(".gitignore", "# Dependencies\nnode_modules/\n");
+    repo.write("index.html", "<!-- Entry point -->\n");
+    repo.write("package-lock.json", "{}\n");
+    repo.write("package.json", "{ \"name\": \"demo\" }\n");
+    repo.write("src/App.tsx", "// Root component.\n");
+    repo.write("vite.config.ts", "export default {};\n");
+    repo.git(&["add", "-A"]);
+
+    let output = repo.mm(&[]);
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(
+        repo.git(&["log", "-1", "--format=%B"]),
+        "feat: init frontend project"
+    );
+}
+
+#[test]
+fn commits_package_json_and_lock_file_updates_as_dependencies() {
+    let repo = Repo::new();
+    repo.write("package.json", "{}\n");
+    repo.write("pnpm-lock.yaml", "lockfileVersion: '9.0'\n");
+    repo.git(&["add", "-A"]);
+    repo.git(&["commit", "-q", "-m", "chore: setup"]);
+    repo.write("package.json", "{ \"dependencies\": { \"a\": \"2\" } }\n");
+    repo.write("pnpm-lock.yaml", "lockfileVersion: '9.0'\na: 2\n");
+
+    let output = repo.mm(&[]);
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(
+        repo.git(&["log", "-1", "--format=%B"]),
+        "build(deps): update dependencies"
+    );
+}
+
+#[test]
+fn commits_rust_dependency_updates() {
+    let repo = Repo::new();
+    repo.write("Cargo.toml", "[package]\n");
+    repo.write("Cargo.lock", "version = 4\n");
+    repo.git(&["add", "-A"]);
+    repo.git(&["commit", "-q", "-m", "chore: setup"]);
+    repo.write("Cargo.toml", "[package]\n[dependencies]\na = \"2\"\n");
+    repo.write("Cargo.lock", "version = 4\na = 2\n");
+
+    let output = repo.mm(&[]);
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(repo.latest_subject(), "build(deps): update dependencies");
+}
+
+#[test]
+fn uses_the_dependency_type_for_uv_lock() {
+    let repo = Repo::new();
+    repo.write("uv.lock", "version = 1\n");
+    repo.git(&["add", "-A"]);
+    repo.git(&["commit", "-q", "-m", "chore: setup"]);
+    repo.write("uv.lock", "version = 2\n");
+
+    let output = repo.mm(&["--print"]);
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(stdout(&output), "build(deps): update uv.lock");
+}
+
+#[test]
+fn commits_the_first_files_of_a_rust_project_as_init() {
+    let repo = Repo::new();
+    repo.write(".gitignore", "# Build output\ntarget/\n");
+    repo.write("Cargo.toml", "# Metadata\n[package]\n");
+    repo.write("src/main.rs", "// Entry point.\nfn main() {}\n");
+    repo.git(&["add", "-A"]);
+
+    let output = repo.mm(&[]);
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(
+        repo.git(&["log", "-1", "--format=%B"]),
+        "feat: init rust project"
+    );
+}
+
+#[test]
 fn falls_back_to_unstaged_tracked_changes() {
     let repo = Repo::new();
     repo.write("README.md", "# test\n\nMore docs.\n");

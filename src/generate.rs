@@ -150,11 +150,177 @@ pub fn msg_count(changes: &[FileChange]) -> ConvCommitMsg {
     }
 }
 
+/// Files which mark a new project, with the description to use.
+///
+/// Each inner list holds alternatives: at least one file of every list must be
+/// created. A name matches at the repository root only, and so does `name.*`
+/// with any extension, while `*.ext` matches that extension in any directory.
+/// Specific kinds of project come before the general one.
+const PROJECT_INITS: [(&[&[&str]], &str); 11] = [
+    (
+        &[&[".python-version"], &["pyproject.toml"]],
+        "init python project",
+    ),
+    (
+        &[&["go.mod"], &["go.sum", ".gitignore", "*.go"]],
+        "init golang project",
+    ),
+    (
+        // Gradle and Maven also build Kotlin and Scala, so require Java sources.
+        &[
+            &[
+                "pom.xml",
+                "build.gradle",
+                "build.gradle.kts",
+                "settings.gradle",
+                "settings.gradle.kts",
+            ],
+            &["*.java"],
+        ],
+        "init java project",
+    ),
+    (&[&["Cargo.toml"], &["*.rs"]], "init rust project"),
+    (&[&["composer.json"], &["*.php"]], "init php project"),
+    (&[&["Gemfile"], &["*.rb"]], "init ruby project"),
+    (
+        &[
+            &["package.json"],
+            &[
+                "index.html",
+                "angular.json",
+                "astro.config.*",
+                "next.config.*",
+                "nuxt.config.*",
+                "svelte.config.*",
+                "vite.config.*",
+                "*.jsx",
+                "*.tsx",
+                "*.vue",
+                "*.svelte",
+                "*.astro",
+            ],
+        ],
+        "init frontend project",
+    ),
+    // A static site without a package manager.
+    (
+        &[&["index.html"], &["*.css", "*.js"]],
+        "init frontend project",
+    ),
+    (
+        &[&["package.json"], &["bun.lock", "bun.lockb", "bunfig.toml"]],
+        "init bun project",
+    ),
+    (
+        &[
+            &["package.json"],
+            &[
+                "package-lock.json",
+                "yarn.lock",
+                "pnpm-lock.yaml",
+                ".nvmrc",
+                ".node-version",
+                ".gitignore",
+            ],
+        ],
+        "init nodejs project",
+    ),
+    (&[&[".gitignore"], &["README.md"]], "init project"),
+];
+
+/// Describe the first files of a project, or `None` for any other changes.
+///
+/// Every change must create a file, and together they must satisfy an entry of
+/// [`PROJECT_INITS`].
+pub fn project_init_desc(changes: &[FileChange]) -> Option<&'static str> {
+    if changes.iter().any(|change| change.x != 'A') {
+        return None;
+    }
+
+    let creates = |pattern: &&str| {
+        changes.iter().any(|change| {
+            if let Some(extension) = pattern.strip_prefix('*') {
+                change.from.ends_with(extension)
+            } else if let Some(name) = pattern.strip_suffix('*') {
+                change.from.starts_with(name)
+            } else {
+                change.from == *pattern
+            }
+        })
+    };
+
+    PROJECT_INITS
+        .iter()
+        .find(|(groups, _)| groups.iter().all(|files| files.iter().any(creates)))
+        .map(|(_, description)| *description)
+}
+
+/// Files which declare dependencies, with the lock files that pin them.
+const DEPENDENCY_FILES: [(&str, &[&str]); 7] = [
+    (
+        "package.json",
+        &[
+            "package-lock.json",
+            "npm-shrinkwrap.json",
+            "yarn.lock",
+            "pnpm-lock.yaml",
+            "bun.lock",
+            "bun.lockb",
+        ],
+    ),
+    ("Cargo.toml", &["Cargo.lock"]),
+    ("go.mod", &["go.sum"]),
+    ("pyproject.toml", &["uv.lock", "poetry.lock"]),
+    ("Pipfile", &["Pipfile.lock"]),
+    ("Gemfile", &["Gemfile.lock"]),
+    ("composer.json", &["composer.lock"]),
+];
+
+/// Whether the changes only update dependencies.
+///
+/// Every change must update a file from [`DEPENDENCY_FILES`], including at
+/// least one manifest together with its own lock file. A manifest alone often
+/// changes for other reasons, such as scripts. Files may be in any directory,
+/// so that workspaces are covered.
+pub fn is_dependency_update(changes: &[FileChange]) -> bool {
+    let names: Vec<&str> = changes
+        .iter()
+        .map(|change| change.from.rsplit('/').next().unwrap_or_default())
+        .collect();
+
+    let only_dependency_files = names.iter().all(|name| {
+        DEPENDENCY_FILES
+            .iter()
+            .any(|(manifest, locks)| name == manifest || locks.contains(name))
+    });
+    let has_pair = DEPENDENCY_FILES.iter().any(|(manifest, locks)| {
+        names.contains(manifest) && locks.iter().any(|lock| names.contains(lock))
+    });
+
+    changes.iter().all(|change| change.x == 'M') && only_dependency_files && has_pair
+}
+
 /// Describe one or more changes.
 ///
-/// One file is described in full, up to [`AGGREGATE_MIN`] files are named, and
+/// The first files of a project (see [`project_init_desc`]) and dependency
+/// updates (see [`is_dependency_update`]) get a fixed message. Otherwise one
+/// file is described in full, up to [`AGGREGATE_MIN`] files are named, and
 /// larger sets are summarised by count.
 pub fn msg_from_changes(changes: &[FileChange]) -> Result<ConvCommitMsg, String> {
+    if let Some(description) = project_init_desc(changes) {
+        return Ok(ConvCommitMsg {
+            type_prefix: ConventionalType::Feat.as_str().to_string(),
+            description: description.to_string(),
+        });
+    }
+
+    if is_dependency_update(changes) {
+        return Ok(ConvCommitMsg {
+            type_prefix: ConventionalType::BuildDependencies.as_str().to_string(),
+            description: "update dependencies".to_string(),
+        });
+    }
+
     match changes {
         [] => Ok(msg_count(changes)),
         [only] => msg_one(only),
@@ -669,6 +835,354 @@ mod tests {
             generate_msg(&docs, None).unwrap(),
             "docs: update 5 files, path: docs/doc0.md..."
         );
+    }
+
+    #[test]
+    fn formats_the_first_files_of_a_project() {
+        let minimal = [change('A', ".gitignore", ""), change('A', "README.md", "")];
+        let full: Vec<FileChange> = [
+            ".gitignore",
+            "Cargo.lock",
+            "README.md",
+            "package-lock.json",
+            "src/lib.rs",
+            "src/main.rs",
+        ]
+        .iter()
+        .map(|path| change('A', path, ""))
+        .collect();
+
+        assert_eq!(generate_msg(&minimal, None).unwrap(), "feat: init project");
+        assert_eq!(generate_msg(&full, None).unwrap(), "feat: init project");
+        assert_eq!(plain(&full, None), "init project");
+        assert_eq!(
+            generate_msg(&full, Some("chore: for demo")).unwrap(),
+            "chore: init project for demo"
+        );
+    }
+
+    #[test]
+    fn detects_project_init_only_for_new_root_files() {
+        let added = |paths: &[&str]| -> Vec<FileChange<'static>> {
+            paths.iter().map(|path| change('A', path, "")).collect()
+        };
+
+        let general = added(&[".gitignore", "README.md"]);
+        assert_eq!(project_init_desc(&general), Some("init project"));
+
+        for paths in [
+            &[][..],
+            &["README.md", "src/main.rs"],
+            &[".gitignore", "src/main.rs"],
+            &["app/.gitignore", "app/README.md"],
+            &["pyproject.toml", "src/main.py"],
+            &[".python-version", "src/main.py"],
+            &["app/.python-version", "app/pyproject.toml"],
+            &["package.json", "src/index.js"],
+            &["package-lock.json", ".nvmrc"],
+            &["bun.lock", "bunfig.toml"],
+            &["app/package.json", "app/package-lock.json"],
+            &["app/package.json", "app/bun.lock"],
+            &["go.mod", "LICENSE"],
+            &["go.sum", "main.go"],
+            &["svc/go.mod", "svc/main.go"],
+            &["build.gradle.kts", "src/main/kotlin/Main.kt"],
+            &["pom.xml", "src/main/resources/app.properties"],
+            &["src/main/java/Main.java", "src/main/java/Other.java"],
+            &["app/pom.xml", "app/src/main/java/Main.java"],
+            &["Cargo.toml", "Cargo.lock"],
+            &["crates/a/Cargo.toml", "crates/a/src/lib.rs"],
+            &["composer.json", "composer.lock"],
+            &["Gemfile", "Gemfile.lock"],
+            &["index.html", "LICENSE"],
+            &["docs/index.html", "docs/style.css"],
+            &["src/App.tsx", "vite.config.ts"],
+            &["web/package.json", "web/vite.config.ts"],
+        ] {
+            assert_eq!(project_init_desc(&added(paths)), None, "{paths:?}");
+        }
+
+        for mut mixed in [general, added(&[".python-version", "pyproject.toml"])] {
+            mixed.push(change('M', "src/main.rs", ""));
+            assert_eq!(project_init_desc(&mixed), None);
+        }
+    }
+
+    #[test]
+    fn formats_the_first_files_of_a_python_project() {
+        let minimal = [
+            change('A', ".python-version", ""),
+            change('A', "pyproject.toml", ""),
+        ];
+        let full: Vec<FileChange> = [
+            ".gitignore",
+            ".python-version",
+            "README.md",
+            "main.py",
+            "pyproject.toml",
+            "uv.lock",
+        ]
+        .iter()
+        .map(|path| change('A', path, ""))
+        .collect();
+
+        for changes in [&minimal[..], &full] {
+            assert_eq!(
+                generate_msg(changes, None).unwrap(),
+                "feat: init python project"
+            );
+            assert_eq!(plain(changes, None), "init python project");
+        }
+    }
+
+    #[test]
+    fn formats_the_first_files_of_javascript_projects() {
+        let message = |paths: &[&str]| {
+            let changes: Vec<FileChange> = paths.iter().map(|path| change('A', path, "")).collect();
+            generate_msg(&changes, None).unwrap()
+        };
+
+        for companion in [
+            "package-lock.json",
+            "yarn.lock",
+            "pnpm-lock.yaml",
+            ".nvmrc",
+            ".node-version",
+            ".gitignore",
+        ] {
+            assert_eq!(
+                message(&[companion, "package.json"]),
+                "feat: init nodejs project",
+                "{companion}"
+            );
+        }
+        for companion in ["bun.lock", "bun.lockb", "bunfig.toml"] {
+            assert_eq!(
+                message(&[companion, "package.json"]),
+                "feat: init bun project",
+                "{companion}"
+            );
+        }
+
+        // The specific kind wins over the general message, and Bun over Node.js.
+        assert_eq!(
+            message(&[".gitignore", "README.md", "index.js", "package.json"]),
+            "feat: init nodejs project"
+        );
+        assert_eq!(
+            message(&[
+                ".gitignore",
+                "README.md",
+                "bun.lock",
+                "index.ts",
+                "package.json",
+                "tsconfig.json",
+            ]),
+            "feat: init bun project"
+        );
+    }
+
+    #[test]
+    fn formats_the_first_files_of_go_and_java_projects() {
+        let message = |paths: &[&str]| {
+            let changes: Vec<FileChange> = paths.iter().map(|path| change('A', path, "")).collect();
+            generate_msg(&changes, None).unwrap()
+        };
+
+        for companion in ["go.sum", ".gitignore", "main.go", "cmd/app/main.go"] {
+            assert_eq!(
+                message(&[companion, "go.mod"]),
+                "feat: init golang project",
+                "{companion}"
+            );
+        }
+        for build_file in [
+            "pom.xml",
+            "build.gradle",
+            "build.gradle.kts",
+            "settings.gradle",
+            "settings.gradle.kts",
+        ] {
+            assert_eq!(
+                message(&[build_file, "src/main/java/demo/Main.java"]),
+                "feat: init java project",
+                "{build_file}"
+            );
+        }
+
+        // Both win over the general message and over JavaScript tooling.
+        let shared = [".gitignore", "README.md", "package.json"];
+        assert_eq!(
+            message(&[&shared[..], &["go.mod", "main.go"]].concat()),
+            "feat: init golang project"
+        );
+        assert_eq!(
+            message(&[&shared[..], &["pom.xml", "src/main/java/Main.java"]].concat()),
+            "feat: init java project"
+        );
+    }
+
+    #[test]
+    fn formats_the_first_files_of_a_frontend_project() {
+        let message = |paths: &[&str]| {
+            let changes: Vec<FileChange> = paths.iter().map(|path| change('A', path, "")).collect();
+            generate_msg(&changes, None).unwrap()
+        };
+
+        for companion in [
+            "index.html",
+            "angular.json",
+            "astro.config.mjs",
+            "next.config.ts",
+            "nuxt.config.ts",
+            "svelte.config.js",
+            "vite.config.js",
+            "src/App.jsx",
+            "src/App.tsx",
+            "src/App.vue",
+            "src/App.svelte",
+            "src/pages/index.astro",
+        ] {
+            assert_eq!(
+                message(&[companion, "package.json"]),
+                "feat: init frontend project",
+                "{companion}"
+            );
+        }
+        for asset in ["style.css", "js/app.js"] {
+            assert_eq!(
+                message(&["index.html", asset]),
+                "feat: init frontend project",
+                "{asset}"
+            );
+        }
+
+        // Frontend wins over the package manager, but not over a backend.
+        let shared = [".gitignore", "README.md", "package.json", "src/App.tsx"];
+        for lockfile in ["package-lock.json", "bun.lock"] {
+            assert_eq!(
+                message(&[&shared[..], &[lockfile]].concat()),
+                "feat: init frontend project",
+                "{lockfile}"
+            );
+        }
+        assert_eq!(
+            message(&[&shared[..], &["go.mod", "main.go"]].concat()),
+            "feat: init golang project"
+        );
+    }
+
+    #[test]
+    fn formats_javascript_dependency_updates() {
+        let updated = |paths: &[&str]| -> Vec<FileChange<'static>> {
+            paths.iter().map(|path| change('M', path, "")).collect()
+        };
+
+        for lockfile in DEPENDENCY_FILES[0].1 {
+            let changes = updated(&[lockfile, "package.json"]);
+            assert_eq!(
+                generate_msg(&changes, None).unwrap(),
+                "build(deps): update dependencies",
+                "{lockfile}"
+            );
+            assert_eq!(plain(&changes, None), "update dependencies");
+        }
+
+        let workspace = updated(&[
+            "apps/api/package.json",
+            "apps/web/package.json",
+            "package.json",
+            "packages/ui/package.json",
+            "pnpm-lock.yaml",
+        ]);
+        assert_eq!(
+            generate_msg(&workspace, None).unwrap(),
+            "build(deps): update dependencies"
+        );
+
+        // One kind of file alone keeps its name in the message.
+        assert_eq!(single('M', "package.json"), "build: update package.json");
+        assert_eq!(single('M', "bun.lock"), "build(deps): update bun.lock");
+
+        assert!(!is_dependency_update(&[]));
+        assert!(!is_dependency_update(&updated(&[
+            "package.json",
+            "src/index.js",
+            "yarn.lock",
+        ])));
+        assert!(!is_dependency_update(&[
+            change('M', "package.json", ""),
+            change('D', "yarn.lock", ""),
+        ]));
+        assert!(!is_dependency_update(&[
+            change('A', "bun.lock", ""),
+            change('M', "package.json", ""),
+        ]));
+    }
+
+    #[test]
+    fn formats_dependency_updates_for_other_languages() {
+        let updated = |paths: &[&str]| -> Vec<FileChange<'static>> {
+            paths.iter().map(|path| change('M', path, "")).collect()
+        };
+
+        for paths in [
+            &["Cargo.lock", "Cargo.toml"][..],
+            &["go.mod", "go.sum"],
+            &["pyproject.toml", "uv.lock"],
+            &["poetry.lock", "pyproject.toml"],
+            &["Pipfile", "Pipfile.lock"],
+            &["Gemfile", "Gemfile.lock"],
+            &["composer.json", "composer.lock"],
+            &["api/go.mod", "api/go.sum", "web/package.json"],
+        ] {
+            assert_eq!(
+                generate_msg(&updated(paths), None).unwrap(),
+                "build(deps): update dependencies",
+                "{paths:?}"
+            );
+        }
+
+        for paths in [
+            &["Cargo.toml"][..],
+            &["Cargo.lock"],
+            // A manifest with the lock file of another language.
+            &["Cargo.toml", "go.sum"],
+            &["Cargo.lock", "Cargo.toml", "src/main.rs"],
+            &["Cargo.toml", "crates/a/Cargo.toml"],
+        ] {
+            assert!(!is_dependency_update(&updated(paths)), "{paths:?}");
+        }
+    }
+
+    #[test]
+    fn formats_the_first_files_of_rust_php_and_ruby_projects() {
+        for (manifest, source, expected) in [
+            ("Cargo.toml", "src/main.rs", "feat: init rust project"),
+            (
+                "composer.json",
+                "public/index.php",
+                "feat: init php project",
+            ),
+            ("Gemfile", "lib/demo.rb", "feat: init ruby project"),
+        ] {
+            let minimal = [change('A', manifest, ""), change('A', source, "")];
+            assert_eq!(generate_msg(&minimal, None).unwrap(), expected);
+
+            // A web UI and the general files do not change the message.
+            let full: Vec<FileChange> = [
+                ".gitignore",
+                "README.md",
+                manifest,
+                "package.json",
+                source,
+                "vite.config.js",
+            ]
+            .iter()
+            .map(|path| change('A', path, ""))
+            .collect();
+            assert_eq!(generate_msg(&full, None).unwrap(), expected);
+        }
     }
 
     #[test]
