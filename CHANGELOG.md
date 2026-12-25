@@ -1,5 +1,13 @@
 # CHANGELOG
 
+## 0.2.14 - 2026-12-25
+
+- Copy all assistant text from the last Antigravity turn (every non-empty `PLANNER_RESPONSE` content, joined by blank lines).
+- Copy all assistant text blocks from the last Claude Code turn.
+- Copy Claude Code and Codex sessions only when the project path matches the current repository.
+- Add `claudecode` as an alias for `--claude`, including completions and docs.
+- Add added text from the root `README.md` to the generated message body when `README.md` is modified with other files (capped at 256 characters).
+
 ## 0.2.13 - 2026-12-05
 
 - Stop imposing an implicit 100-character header limit when a commitlint config `extends` a conventional preset; `header-max-length` now applies only when the configuration sets it explicitly.
