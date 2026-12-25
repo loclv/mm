@@ -111,7 +111,7 @@ mm --chat # Copy the current OpenCode, Antigravity, Claude Code, Codex, Devin, o
 mm -o # Copy the current OpenCode session (same as --opencode or --oc)
 mm --agy # Copy the latest Antigravity log commit message
 mm --claude # Copy the latest Claude Code log commit message
-mm cc # Same as --claude (also `mm claude`)
+mm cc # Same as --claude (also `mm claude` and `mm claudecode`)
 mm --codex # Copy the latest Codex log commit message
 mm codex # Same as --codex (long options may omit --, e.g. `mm print`)
 mm --devin # Copy the latest Devin / Cascade log commit message
@@ -165,6 +165,7 @@ mm -as --print # choose a recent Antigravity session and preview
 mm --agy --print # preview message from the latest Antigravity log
 mm --claude --print # preview message from the latest Claude Code log
 mm cc --print # same as `mm --claude --print`
+mm claudecode --print # same as `mm --claude --print`
 mm --codex --print # preview message from the latest Codex log
 mm codex --print # same as `mm --codex --print`
 mm --devin --print # preview message from the latest Devin / Cascade log
@@ -174,9 +175,9 @@ mm hn --hn-input msg.txt --print # preview a message from a custom harness
 ```
 
 - OpenCode: `OPENCODE_SESSION_ID` selects the session; `--opencode` / `--oc` / `-o` forces OpenCode. The subject is the session title (or latest user prompt line), and the body is the last assistant message (or compaction summary).
-- Antigravity: Transcript logs from `~/.gemini/antigravity-ide/brain` (or `ANTIGRAVITY_CONVERSATION_ID`) are read. The subject is the latest user request line, and the body is the last assistant response.
-- Claude Code: `--claude` / `--cc` forces Claude Code. Transcript logs from `~/.claude/projects/` (or `CLAUDE_SESSION_ID`) are read. The subject is the latest user prompt line, and the body is the last assistant text response.
-- Codex: Transcript logs from `~/.codex/sessions/` (or `CODEX_SESSION_ID`) are read. The subject is the thread title from `session_index.jsonl` (or latest user prompt line), and the body is the last assistant response.
+- Antigravity: Transcript logs from `~/.gemini/antigravity-ide/brain` (or `ANTIGRAVITY_CONVERSATION_ID`) are read. The subject is the latest user request line, and the body joins all assistant text responses (`PLANNER_RESPONSE`) in the last turn.
+- Claude Code: `--claude` / `--claudecode` / `--cc` forces Claude Code. Transcript logs from `~/.claude/projects/` (or `CLAUDE_SESSION_ID`) are read. Auto-detection copies only a session whose project path matches the current repository. The subject is the latest user prompt line, and the body is the last assistant text response.
+- Codex: Transcript logs from `~/.codex/sessions/` (or `CODEX_SESSION_ID`) are read. Auto-detection copies only a session whose project path matches the current repository. The subject is the thread title from `session_index.jsonl` (or latest user prompt line), and the body is the last assistant response.
 - Devin / Codeium: Devin ATIF JSON/JSONL transcripts and Codeium Windsurf Cascade trajectory markdown files from `~/.local/share/devin/cli/transcripts`, `~/.config/devin`, `~/.devin`, `~/.codeium/windsurf/cascade` (or `DEVIN_HOME`, `DEVIN_SESSION_ID`) are read. The subject is the session title or latest user prompt line, and the body is the last assistant text response.
 - Freebuff / Codebuff: Chat transcripts from `~/.config/manicode/projects/<project>/chats/<chat-id>/chat-messages.json` (or `FREEBUFF_CONFIG_DIR`, `CODEBUFF_CONFIG_DIR`, `FREEBUFF_HOME`, or `FREEBUFF_SESSION_ID`) are read. Only a chat for the current repository path is copied. The subject is the first user prompt line (or session title from `chat-meta.json`), and the body is the last assistant text response.
 - Custom harness: `--hn` (or `mm hn`) copies a message from a file given with `--hn-input <FILE>`. Plain text: the first line is the subject; the rest is the body. A JSON or JSONL chat file works too: the last assistant message is copied, with its first line as the subject (for example a graff `.session.json` or `.transcript.jsonl` file). `mm hn` without `--hn-input` stops with an error instead of falling back. This lets any other agent or script supply the message.
@@ -283,6 +284,12 @@ mm --print
 - Two to four files: names are listed grouped by action, e.g. `update src/main.rs and src/lib.rs`
   or `docs: update guide.md and create api.md`
 - Five or more files: counts are used with a first-path hint, e.g. `update 5 files, path: src/main.rs...`
+- When generating automatically, the message body is built from the diff. Each part
+  is truncated to 256 characters with `...` when longer:
+  - README text: when the root `README.md` is modified together with other files, the
+    text added to it comes first. Heading markers, code fences and HTML comments are
+    removed, and lines are wrapped at 100 characters.
+  - Code comments: added comment lines follow.
 - The type is inferred from the changed paths. When changes disagree or a type
   cannot be determined, the default is `chore`
 - Prefixes come from the path: docs (`README`, `docs/`, `.rst`), tests, CI,

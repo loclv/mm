@@ -242,11 +242,15 @@ impl Git {
     /// Return the raw diff text for the current changes.
     ///
     /// When `staged` is true the cached (index) diff is returned, otherwise the
-    /// working-tree diff. Used to recover added comment lines.
-    pub fn diff_text(&self, staged: bool) -> Result<String, String> {
+    /// working-tree diff. A path relative to the repository root limits the diff
+    /// to that file. Used to recover added comment lines and README text.
+    pub fn diff_text(&self, staged: bool, path: Option<&str>) -> Result<String, String> {
         let mut args: Vec<&str> = vec!["diff", "--no-color"];
         if staged {
             args.insert(1, "--cached");
+        }
+        if let Some(path) = path {
+            args.extend(["--", path]);
         }
         let output = self.run(&args)?;
         if !output.status.success() {
@@ -538,14 +542,73 @@ pub fn extract_diff_comments(diff: &str) -> String {
         }
     }
 
-    let joined = comments.join("\n");
+    truncate_body(&comments.join("\n"))
+}
 
-    if joined.chars().count() <= 256 {
-        joined
+/// Limit text for a message body to 256 characters, ending in `...` when cut.
+fn truncate_body(text: &str) -> String {
+    if text.chars().count() <= 256 {
+        text.to_string()
     } else {
-        let mut result: String = joined.chars().take(253).collect();
+        let mut result: String = text.chars().take(253).collect();
         result.push_str("...");
         result
+    }
+}
+
+/// Longest body line, matching commitlint's conventional `body-max-line-length`.
+const BODY_LINE_MAX: usize = 100;
+
+/// Extract the text added to a Markdown file from its `git diff`.
+///
+/// The diff must cover that file only. Heading markers are removed because Git
+/// drops lines starting with `#` when the message is edited. Blank lines, code
+/// fences, HTML comments, rules and table separators are skipped. Long lines
+/// are wrapped, and the result is limited like [`extract_diff_comments`].
+pub fn extract_added_markdown(diff: &str) -> String {
+    let mut lines: Vec<String> = Vec::new();
+
+    // Everything before the first hunk is the file header.
+    for line in diff.lines().skip_while(|line| !line.starts_with("@@")) {
+        let Some(added) = line.strip_prefix('+') else {
+            continue;
+        };
+        let text = added.trim().trim_start_matches('#').trim_start();
+
+        if text.starts_with("```")
+            || text.starts_with("~~~")
+            || text.starts_with("<!--")
+            || text.chars().all(|c| matches!(c, '-' | '|' | ':' | ' '))
+        {
+            continue;
+        }
+
+        wrap_into(text, &mut lines);
+    }
+
+    truncate_body(&lines.join("\n"))
+}
+
+/// Split text at spaces into lines of at most [`BODY_LINE_MAX`] characters.
+///
+/// A single longer word, such as a URL, is kept whole.
+fn wrap_into(text: &str, lines: &mut Vec<String>) {
+    let mut current = String::new();
+
+    for word in text.split_whitespace() {
+        let length = current.chars().count() + 1 + word.chars().count();
+
+        if !current.is_empty() && length > BODY_LINE_MAX {
+            lines.push(std::mem::take(&mut current));
+        }
+        if !current.is_empty() {
+            current.push(' ');
+        }
+        current.push_str(word);
+    }
+
+    if !current.is_empty() {
+        lines.push(current);
     }
 }
 
@@ -675,6 +738,29 @@ mod tests {
         let diff = "--- a/foo.rs\n+++ b/foo.rs\n@@ -1,3 +1,5 @@\n // existing\n+// added comment\n+fn main() {}\n+# another comment\n";
         let comments = extract_diff_comments(diff);
         assert_eq!(comments, "// added comment\n# another comment");
+    }
+
+    #[test]
+    fn extracts_added_markdown_text() {
+        let diff = "--- a/README.md\n+++ b/README.md\n@@ -1,3 +1,12 @@\n # Demo\n-Old text.\n+New text.\n+\n+## Usage\n+\n+```sh\n+demo --fast\n+```\n+<!-- hidden -->\n+| A | B |\n+|---|:-:|\n+---\n+- a list item\n";
+
+        assert_eq!(
+            extract_added_markdown(diff),
+            "New text.\nUsage\ndemo --fast\n| A | B |\n- a list item"
+        );
+        assert_eq!(extract_added_markdown(""), "");
+        assert_eq!(extract_added_markdown("@@ -1 +0,0 @@\n-gone\n"), "");
+    }
+
+    #[test]
+    fn wraps_and_truncates_added_markdown() {
+        let wrapped = extract_added_markdown(&format!("@@ @@\n+{}\n", "word ".repeat(30)));
+        assert_eq!(wrapped.lines().count(), 2);
+        assert!(wrapped.lines().all(|line| line.chars().count() <= 100));
+
+        let long = extract_added_markdown(&format!("@@ @@\n+{}\n", "word ".repeat(100)));
+        assert_eq!(long.chars().count(), 256);
+        assert!(long.ends_with("..."));
     }
 
     #[test]

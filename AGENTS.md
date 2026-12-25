@@ -48,6 +48,9 @@ Chat mode falls back to the full path-based pipeline if copying from chat fails.
   when the only changes are updates to files from `DEPENDENCY_FILES`, in any directory,
   including at least one manifest with its own lock file. A version bump that touches
   only `Cargo.toml` and `Cargo.lock` gets this message too; paths cannot tell them apart.
+- `diff_body` in `cli.rs` builds the path-based message body: text added to the root
+  `README.md` (only when it is modified along with other files), then added code
+  comments. Extraction lives in `git.rs`; each part is limited to 256 characters.
 - `conventional.rs` picks types from paths, checking specific categories before
   general ones. `message.rs` owns wording, `policy.rs` translates commitlint
   rules, and `commitlint.rs` handles discovery/loading.
@@ -67,8 +70,8 @@ Chat mode falls back to the full path-based pipeline if copying from chat fails.
     specific conversation ID or file path. Auto-detection prioritizes logs
     matching the repository path. The subject is the first line of the latest user
     request (from `<USER_REQUEST>`, stripped of `@` file mentions), falling back to
-    the first line of the assistant message. The body is the text content from the
-    last assistant message (`PLANNER_RESPONSE`).
+    the first line of the assistant message. The body is all text from the last
+    assistant turn (every non-empty `PLANNER_RESPONSE` content, joined by blank lines).
   - Claude Code: parses JSON Lines transcripts from
     `~/.claude/projects/<encoded-project-path>/<session-id>.jsonl` (or `CLAUDE_CONFIG_DIR`).
     `--claude` / `--cc` forces Claude Code mode; `--claude-session` selects a specific session

@@ -1945,6 +1945,17 @@ pub fn parse_antigravity_reader<R: BufRead>(
 ) -> Result<ChatMessage, String> {
     let mut latest_prompt: Option<String> = None;
     let mut last_message: Option<String> = None;
+    // One assistant turn can have multiple `PLANNER_RESPONSE` records
+    // separated by tool results and system messages. Accumulate their text
+    // until the next user prompt so the whole turn is copied.
+    let mut current_texts: Vec<String> = Vec::new();
+
+    let flush_assistant = |last_message: &mut Option<String>, current_texts: &mut Vec<String>| {
+        if !current_texts.is_empty() {
+            *last_message = Some(sanitize_file_urls(&current_texts.join("\n\n")));
+            current_texts.clear();
+        }
+    };
 
     for line in reader.lines() {
         let line = match line {
@@ -1965,6 +1976,7 @@ pub fn parse_antigravity_reader<R: BufRead>(
         let msg_type = value.get("type").and_then(Value::as_str).unwrap_or("");
 
         if (source == "USER_EXPLICIT" || source == "USER") && msg_type == "USER_INPUT" {
+            flush_assistant(&mut last_message, &mut current_texts);
             if let Some(content) = value.get("content").and_then(Value::as_str) {
                 let user_request = extract_user_request(content);
                 if let Some(first) = first_line(&user_request) {
@@ -1981,10 +1993,12 @@ pub fn parse_antigravity_reader<R: BufRead>(
                 .unwrap_or("")
                 .trim();
             if !text.is_empty() {
-                last_message = Some(sanitize_file_urls(text));
+                current_texts.push(text.to_string());
             }
         }
     }
+
+    flush_assistant(&mut last_message, &mut current_texts);
 
     let raw_body = last_message.ok_or_else(|| {
         format!(
@@ -2239,10 +2253,9 @@ pub fn find_matching_claude_log(root: &Path) -> Option<(String, PathBuf)> {
 
 /// Find the latest Claude Code session log.
 pub fn find_latest_claude_log(repo_root: Option<&Path>) -> Option<(String, PathBuf)> {
-    if let Some(root) = repo_root
-        && let Some(matched) = find_matching_claude_log(root)
-    {
-        return Some(matched);
+    if let Some(root) = repo_root {
+        // Only copy a session whose project path matches the current repository.
+        return find_matching_claude_log(root);
     }
 
     let claude_dir = claude_config_dir()?;
@@ -2325,6 +2338,18 @@ pub fn parse_claude_reader<R: BufRead>(
 ) -> Result<ChatMessage, String> {
     let mut latest_prompt: Option<String> = None;
     let mut last_message: Option<String> = None;
+    // Claude Code stores one content block per JSONL line, sharing a
+    // `message.id` across the lines of one assistant turn. Accumulate the
+    // text blocks of the current turn so the whole reply is copied.
+    let mut current_assistant_id: Option<String> = None;
+    let mut current_texts: Vec<String> = Vec::new();
+
+    let flush_assistant = |last_message: &mut Option<String>, current_texts: &mut Vec<String>| {
+        if !current_texts.is_empty() {
+            *last_message = Some(sanitize_file_urls(&current_texts.join("\n")));
+            current_texts.clear();
+        }
+    };
 
     for line in reader.lines() {
         let line = match line {
@@ -2347,8 +2372,36 @@ pub fn parse_claude_reader<R: BufRead>(
             .and_then(Value::as_str)
             .unwrap_or("");
 
-        if kind == "user" {
-            if let Some(text) = extract_claude_text(&value, true)
+        if kind == "assistant" {
+            let new_id = value
+                .pointer("/message/id")
+                .and_then(Value::as_str)
+                .or_else(|| value.get("requestId").and_then(Value::as_str))
+                .map(str::to_string);
+
+            let should_flush = match (&current_assistant_id, &new_id) {
+                (Some(current), Some(next)) if current != next => true,
+                (Some(_), None) => true,
+                (None, Some(_)) if !current_texts.is_empty() => true,
+                _ => false,
+            };
+
+            if should_flush {
+                flush_assistant(&mut last_message, &mut current_texts);
+                current_assistant_id = new_id.clone();
+            } else if current_assistant_id.is_none() {
+                current_assistant_id = new_id.clone();
+            }
+
+            if let Some(text) = extract_claude_text(&value, false) {
+                current_texts.push(text);
+            }
+        } else {
+            flush_assistant(&mut last_message, &mut current_texts);
+            current_assistant_id = None;
+
+            if kind == "user"
+                && let Some(text) = extract_claude_text(&value, true)
                 && let Some(first) = first_line(&text)
             {
                 let cleaned = clean_prompt_line(&first);
@@ -2356,12 +2409,10 @@ pub fn parse_claude_reader<R: BufRead>(
                     latest_prompt = Some(sanitize_file_urls(&cleaned));
                 }
             }
-        } else if kind == "assistant"
-            && let Some(text) = extract_claude_text(&value, false)
-        {
-            last_message = Some(sanitize_file_urls(&text));
         }
     }
+
+    flush_assistant(&mut last_message, &mut current_texts);
 
     let raw_body = last_message.ok_or_else(|| {
         format!("Claude Code session `{session_id}` has no assistant response text to copy")
@@ -2704,10 +2755,9 @@ pub fn find_matching_codex_log(root: &Path) -> Option<(String, PathBuf)> {
 
 /// Find the latest Codex session log, prioritizing sessions matching `repo_root`.
 pub fn find_latest_codex_log(repo_root: Option<&Path>) -> Option<(String, PathBuf)> {
-    if let Some(root) = repo_root
-        && let Some(matched) = find_matching_codex_log(root)
-    {
-        return Some(matched);
+    if let Some(root) = repo_root {
+        // Only copy a session whose working directory matches the current repository.
+        return find_matching_codex_log(root);
     }
 
     let codex_dir = codex_home_dir()?;
@@ -5477,6 +5527,27 @@ mod tests {
         assert_eq!(
             message.message(None),
             "add support for antigravity logs\n\nImplemented support for Antigravity logs.\n\n- Added parser\n- Added tests"
+        );
+    }
+
+    #[test]
+    fn antigravity_joins_all_assistant_text_in_last_turn() {
+        let transcript = r#"{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","content":"<USER_REQUEST>\nearlier task\n</USER_REQUEST>"}
+{"step_index":1,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","content":"Earlier answer."}
+{"step_index":2,"source":"USER_EXPLICIT","type":"USER_INPUT","status":"DONE","content":"<USER_REQUEST>\nlatest task\n</USER_REQUEST>"}
+{"step_index":3,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","content":"Checking the files.","tool_calls":[{"name":"read_file"}]}
+{"step_index":4,"source":"MODEL","type":"GENERIC","status":"DONE","content":"tool output"}
+{"step_index":5,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","content":"Still working."}
+{"step_index":6,"source":"SYSTEM","type":"SYSTEM_MESSAGE","status":"DONE","content":"system notice"}
+{"step_index":7,"source":"MODEL","type":"PLANNER_RESPONSE","status":"DONE","content":"All done."}
+"#;
+
+        let message = parse_antigravity(transcript.as_bytes(), "conv_multi").unwrap();
+
+        assert_eq!(message.subject, "latest task");
+        assert_eq!(
+            message.body,
+            "Checking the files.\n\nStill working.\n\nAll done."
         );
     }
 

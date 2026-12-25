@@ -65,7 +65,7 @@ Usage:
 
 Long option names may be written without the leading `--`, so `mm codex -p`
 is the same as `mm --codex --print`. Assistant names (opencode, oc, agy,
-antigravity, claude, cc, codex, devin, codeium, freebuff, codebuff, hn) select a
+antigravity, claude, claudecode, cc, codex, devin, codeium, freebuff, codebuff, hn) select a
 chat source just like their flags.
 
 By default, staged changes are used. If nothing is staged, all changes (including
@@ -85,9 +85,10 @@ OpenCode, Antigravity, Claude Code, Codex, Devin, or Freebuff session instead; c
 reshaped by commitlint. If copying from chat fails, mm automatically falls back
 to auto commit message generation. Use --chat-session <ID> to select a different
 session, --opencode to copy from OpenCode, --agy to copy from Antigravity, --claude
-to copy from Claude Code, --codex to copy from Codex, --devin to copy from
+(or --claudecode) to copy from Claude Code, --codex to copy from Codex, --devin to copy from
 Devin / Codeium, or --freebuff to copy from Freebuff / Codebuff. Use --hn with
 --hn-input <FILE> to copy a message from a custom harness. The file may be plain text, JSON, or JSONL.
+Claude Code and Codex auto-detection copy only sessions whose project path matches the current repository.
 
 Options:
       --completions <SHELL> # Print a completion script for bash, zsh, or fish
@@ -104,7 +105,7 @@ Options:
       --agy, --antigravity # Copy the Antigravity last log commit message (implies --chat)
       -as # Choose from the five most recent Antigravity sessions
       --agy-session <ID> # Use a specific Antigravity conversation (implies --agy)
-      --claude, --cc # Copy the Claude Code last log commit message (implies --chat)
+      --claude, --claudecode, --cc # Copy the Claude Code last log commit message (implies --chat)
       --claude-session <ID> # Use a specific Claude Code session (implies --claude)
       --codex # Copy the Codex last log commit message (implies --chat)
       -cs # Choose from the five most recent Codex sessions
@@ -133,6 +134,7 @@ Examples:
   mm --agy --print # Preview the message copied from Antigravity's last log
   mm --claude --print # Preview the message copied from Claude Code's last log
   mm cc --print # Same as `mm --claude --print`
+  mm claudecode --print # Same as `mm --claude --print`
   mm --codex --print # Preview the message copied from Codex's last log
   mm codex --print # Same as `mm --codex --print`
   mm --devin --print # Preview the message copied from Devin's last log
@@ -162,6 +164,7 @@ pub(crate) const BARE_OPTIONS: &[&str] = &[
     "antigravity",
     "agy-session",
     "claude",
+    "claudecode",
     "cc",
     "claude-session",
     "codex",
@@ -260,7 +263,7 @@ pub fn parse_args(args: &[String]) -> Result<Command, String> {
                 select_agent(&mut options, chat::Agent::Antigravity);
                 options.chat_session = Some(value.clone());
             }
-            "--claude" | "--cc" => select_agent(&mut options, chat::Agent::Claude),
+            "--claude" | "--claudecode" | "--cc" => select_agent(&mut options, chat::Agent::Claude),
             "--claude-session" => {
                 index += 1;
                 let value = args
@@ -335,6 +338,10 @@ pub fn parse_args(args: &[String]) -> Result<Command, String> {
                 select_agent(&mut options, chat::Agent::Antigravity);
                 options.chat = true;
                 options.chat_session = Some(arg["--agy-session=".len()..].to_string());
+            }
+            _ if arg.starts_with("--claudecode=") => {
+                select_agent(&mut options, chat::Agent::Claude);
+                options.chat = true;
             }
             _ if arg.starts_with("--claude-session=") => {
                 select_agent(&mut options, chat::Agent::Claude);
@@ -512,13 +519,7 @@ pub fn execute(options: &Options) -> Result<(), String> {
         return Err(NO_LINES_MSG.to_string());
     }
 
-    let diff_comments = if changes.staged {
-        git.diff_text(true)
-    } else {
-        git.diff_text(false)
-    }
-    .map(|diff| crate::git::extract_diff_comments(&diff))
-    .unwrap_or_default();
+    let diff_body = diff_body(&git, &changes);
 
     let message = if options.chat {
         let chat_result = chat::load(
@@ -564,7 +565,7 @@ pub fn execute(options: &Options) -> Result<(), String> {
                         &directory,
                         &changes.files,
                         &settings,
-                        &diff_comments,
+                        &diff_body,
                     )?
                 } else {
                     if options.verbose {
@@ -592,23 +593,11 @@ pub fn execute(options: &Options) -> Result<(), String> {
                         "[mm] chat: failed to copy log from AI Agent ({error}); falling back to auto commit message"
                     );
                 }
-                generate_auto_message(
-                    options,
-                    &directory,
-                    &changes.files,
-                    &settings,
-                    &diff_comments,
-                )?
+                generate_auto_message(options, &directory, &changes.files, &settings, &diff_body)?
             }
         }
     } else {
-        generate_auto_message(
-            options,
-            &directory,
-            &changes.files,
-            &settings,
-            &diff_comments,
-        )?
+        generate_auto_message(options, &directory, &changes.files, &settings, &diff_body)?
     };
 
     if message.is_empty() {
@@ -640,13 +629,45 @@ pub fn execute(options: &Options) -> Result<(), String> {
     })
 }
 
+/// Build the message body from the diff: text added to the README, then added
+/// code comments.
+///
+/// The README text is only used when the root `README.md` was modified along
+/// with other files, since it then usually explains the whole change.
+fn diff_body(git: &Git, changes: &crate::git::Changes) -> String {
+    const README: &str = "README.md";
+
+    let readme_modified = changes
+        .files
+        .iter()
+        .any(|change| change.x == 'M' && change.from == README);
+
+    let readme = if readme_modified && changes.files.len() > 1 {
+        git.diff_text(changes.staged, Some(README))
+            .map(|diff| crate::git::extract_added_markdown(&diff))
+            .unwrap_or_default()
+    } else {
+        String::new()
+    };
+    let comments = git
+        .diff_text(changes.staged, None)
+        .map(|diff| crate::git::extract_diff_comments(&diff))
+        .unwrap_or_default();
+
+    [readme, comments]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
 /// Generate the deterministic, path-based commit message.
 fn generate_auto_message(
     options: &Options,
     directory: &Path,
     files: &[crate::git::FileChange],
     settings: &config::Config,
-    diff_comments: &str,
+    diff_body: &str,
 ) -> Result<String, String> {
     if options.verbose {
         match &settings.source {
@@ -674,8 +695,8 @@ fn generate_auto_message(
 
     // Comments in a new project's files (such as `.gitignore` section headings)
     // say nothing about the commit, so an init message stays a single line.
-    if !diff_comments.is_empty() && crate::generate::project_init_desc(files).is_none() {
-        message = format!("{message}\n\n{diff_comments}");
+    if !diff_body.is_empty() && crate::generate::project_init_desc(files).is_none() {
+        message = format!("{message}\n\n{diff_body}");
     }
 
     Ok(message)
@@ -798,6 +819,7 @@ mod tests {
             ("--antigravity", chat::Agent::Antigravity),
             ("--agy", chat::Agent::Antigravity),
             ("--claude", chat::Agent::Claude),
+            ("--claudecode", chat::Agent::Claude),
             ("--codex", chat::Agent::Codex),
             ("--devin", chat::Agent::Devin),
             ("--codeium", chat::Agent::Devin),
@@ -994,6 +1016,7 @@ mod tests {
             ("agy", chat::Agent::Antigravity),
             ("antigravity", chat::Agent::Antigravity),
             ("claude", chat::Agent::Claude),
+            ("claudecode", chat::Agent::Claude),
             ("cc", chat::Agent::Claude),
             ("codex", chat::Agent::Codex),
             ("devin", chat::Agent::Devin),

@@ -410,6 +410,43 @@ fn commits_the_first_files_of_a_rust_project_as_init() {
 }
 
 #[test]
+fn adds_readme_text_to_the_body_when_other_files_changed() {
+    let repo = Repo::new();
+    repo.write("src/main.rs", "fn main() {}\n");
+    repo.git(&["add", "-A"]);
+    repo.git(&["commit", "-q", "-m", "chore: setup"]);
+    repo.write(
+        "README.md",
+        "# test\n\n## Fast mode\n\nUse `--fast` to skip checks.\n",
+    );
+    repo.write("src/main.rs", "// Parse flags.\nfn main() {}\n");
+    repo.git(&["add", "-A"]);
+
+    let expected = "chore: update README.md and src/main.rs\n\n\
+                    Fast mode\nUse `--fast` to skip checks.\n\n// Parse flags.";
+
+    let output = repo.mm(&["--print"]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(stdout(&output), expected);
+
+    let output = repo.mm(&[]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(repo.git(&["log", "-1", "--format=%B"]), expected);
+}
+
+#[test]
+fn leaves_readme_text_out_when_only_the_readme_changed() {
+    let repo = Repo::new();
+    repo.write("README.md", "# test\n\nMore docs.\n");
+    repo.git(&["add", "-A"]);
+
+    let output = repo.mm(&["--print"]);
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(stdout(&output), "docs: update README.md");
+}
+
+#[test]
 fn falls_back_to_unstaged_tracked_changes() {
     let repo = Repo::new();
     repo.write("README.md", "# test\n\nMore docs.\n");
