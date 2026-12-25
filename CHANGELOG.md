@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 0.2.15 - 2026-12-25
+
+- Sync the in-repo Homebrew formula with the latest release assets.
+
 ## 0.2.14 - 2026-12-25
 
 - Copy all assistant text from the last Antigravity turn (every non-empty `PLANNER_RESPONSE` content, joined by blank lines).
