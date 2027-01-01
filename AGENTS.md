@@ -54,7 +54,7 @@ Chat mode falls back to the full path-based pipeline if copying from chat fails.
 - `conventional.rs` picks types from paths, checking specific categories before
   general ones. `message.rs` owns wording, `policy.rs` translates commitlint
   rules, and `commitlint.rs` handles discovery/loading.
-- `chat.rs` loads chat context from OpenCode, Antigravity, Claude Code, Codex, Devin / Codeium, Freebuff / Codebuff, or a custom harness file.
+- `chat.rs` loads chat context from OpenCode, Antigravity, Claude Code, Codex, Devin / Codeium, Freebuff / Codebuff, Qwen Code, Cursor, Continue, Kilo, or a custom harness file.
   - OpenCode: shells out to `opencode session export <id>` and parses its JSON.
     `--opencode` / `--oc` / `-o` forces OpenCode when other agent logs are also present.
     Auto-detection prioritizes sessions matching the repository working directory
@@ -106,6 +106,28 @@ Chat mode falls back to the full path-based pipeline if copying from chat fails.
     matching the repository directory); other projects' chats are not copied.
     The subject uses `title` from `chat-meta.json` if available, falling back to the first line of the user prompt,
     falling back to the assistant message. The body is the text content from the last assistant message (excluding reasoning blocks and `<think>` tags).
+  - Qwen Code: parses JSON Lines transcripts from
+    `~/.qwen/projects/<encoded>/chats/<session>.jsonl` (or `QWEN_HOME`).
+    `--qwen` forces Qwen Code mode; `--qwen-session` selects a specific session ID or file path.
+    Auto-detection matches the encoded repository path. The subject is the first line
+    of the latest user prompt, falling back to the assistant message. The body is the
+    text content from the last assistant message.
+  - Cursor: parses JSON Lines transcripts from
+    `~/.cursor/projects/<encoded>/agent-transcripts/<session>/<session>.jsonl` (or `CURSOR_HOME`).
+    `--cursor` forces Cursor mode; `--cursor-session` selects a specific session ID or file path.
+    Auto-detection matches the encoded repository path. The subject is the first line of
+    the latest user prompt (`<user_query>` tags are stripped), falling back to the assistant
+    message. The body is the text content from the last assistant message.
+  - Continue: reads session JSON from `~/.continue/sessions/<session>.json` (or
+    `CONTINUE_GLOBAL_DIR`). `--continue` forces Continue mode; `--continue-session` selects
+    a specific session ID or file path. Auto-detection matches `workspaceDirectory` to the
+    repository. The subject is the session title or the first line of the latest user
+    prompt; the body is the last assistant message text.
+  - Kilo: reads sessions from the SQLite database `~/.local/share/kilo/kilo.db` (via the
+    `sqlite3` CLI; `KILO_HOME` and `KILO_DB` override the location). `--kilo` forces Kilo
+    mode; `--kilo-session` selects a specific session ID or database path. Auto-detection
+    matches the session directory to the repository. The subject is the session title or
+    the first line of the latest user prompt; the body is the last assistant text message.
   - Custom harness: `--hn` copies from a file given with `--hn-input <FILE>` (plain text,
     JSON, or JSONL). Plain text: first line is the subject, rest is the body. JSON/JSONL:
     the last assistant message is copied. `--hn-input` is required;

@@ -10,7 +10,7 @@
 //! are replaced with `~/...` to prevent leaking local user names.
 
 use std::fs::{self, OpenOptions};
-use std::io::BufRead;
+use std::io::{BufRead, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -65,6 +65,33 @@ pub const FREEBUFF_HOME_ENV: &str = "FREEBUFF_HOME";
 /// Environment variable for Codebuff home directory override (useful for tests).
 pub const CODEBUFF_HOME_ENV: &str = "CODEBUFF_HOME";
 
+/// Environment variable for explicit Qwen Code session ID.
+pub const QWEN_SESSION_ENV: &str = "QWEN_SESSION_ID";
+
+/// Environment variable for Qwen Code home directory override (useful for tests).
+pub const QWEN_HOME_ENV: &str = "QWEN_HOME";
+
+/// Environment variable for explicit Cursor session ID.
+pub const CURSOR_SESSION_ENV: &str = "CURSOR_SESSION_ID";
+
+/// Environment variable for Cursor home directory override (useful for tests).
+pub const CURSOR_HOME_ENV: &str = "CURSOR_HOME";
+
+/// Environment variable for explicit Continue session ID.
+pub const CONTINUE_SESSION_ENV: &str = "CONTINUE_SESSION_ID";
+
+/// Environment variable for Continue data directory override (useful for tests).
+pub const CONTINUE_GLOBAL_DIR_ENV: &str = "CONTINUE_GLOBAL_DIR";
+
+/// Environment variable for explicit Kilo session ID.
+pub const KILO_SESSION_ENV: &str = "KILO_SESSION_ID";
+
+/// Environment variable for the Kilo SQLite database path.
+pub const KILO_DB_ENV: &str = "KILO_DB";
+
+/// Environment variable for the Kilo data directory (useful for tests).
+pub const KILO_HOME_ENV: &str = "KILO_HOME";
+
 /// Where the subject came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SubjectSource {
@@ -88,39 +115,55 @@ pub enum Agent {
     Codex,
     Devin,
     Freebuff,
+    Qwen,
+    Cursor,
+    Continue,
+    Kilo,
     Harness,
 }
 
 impl Agent {
     /// Agents with readable transcripts on disk, checked when resolving a
     /// session ID. OpenCode is the final fallback because it exports on demand.
-    const SESSION_ORDER: [Agent; 5] = [
+    const SESSION_ORDER: [Agent; 9] = [
         Agent::Freebuff,
         Agent::Devin,
         Agent::Claude,
         Agent::Antigravity,
         Agent::Codex,
+        Agent::Qwen,
+        Agent::Cursor,
+        Agent::Continue,
+        Agent::Kilo,
     ];
 
     /// Agents checked for an environment-selected session. OpenCode comes first
     /// to match its own `OPENCODE_SESSION_ID` convention.
-    const ENV_ORDER: [Agent; 6] = [
+    const ENV_ORDER: [Agent; 10] = [
         Agent::OpenCode,
         Agent::Freebuff,
         Agent::Devin,
         Agent::Claude,
         Agent::Antigravity,
         Agent::Codex,
+        Agent::Qwen,
+        Agent::Cursor,
+        Agent::Continue,
+        Agent::Kilo,
     ];
 
     /// Agents that keep transcripts on disk, in auto-detection order.
-    const LOCAL: [Agent; 6] = [
+    const LOCAL: [Agent; 10] = [
         Agent::OpenCode,
         Agent::Antigravity,
         Agent::Claude,
         Agent::Codex,
         Agent::Devin,
         Agent::Freebuff,
+        Agent::Qwen,
+        Agent::Cursor,
+        Agent::Continue,
+        Agent::Kilo,
     ];
 
     /// Human-readable name used in diagnostics and errors.
@@ -132,6 +175,10 @@ impl Agent {
             Agent::Codex => "Codex",
             Agent::Devin => "Devin",
             Agent::Freebuff => "Freebuff",
+            Agent::Qwen => "Qwen Code",
+            Agent::Cursor => "Cursor",
+            Agent::Continue => "Continue",
+            Agent::Kilo => "Kilo",
             Agent::Harness => "harness",
         }
     }
@@ -145,6 +192,10 @@ impl Agent {
             Agent::Codex => &[CODEX_SESSION_ENV],
             Agent::Devin => &[DEVIN_SESSION_ENV],
             Agent::Freebuff => &[FREEBUFF_SESSION_ENV, CODEBUFF_SESSION_ENV],
+            Agent::Qwen => &[QWEN_SESSION_ENV],
+            Agent::Cursor => &[CURSOR_SESSION_ENV],
+            Agent::Continue => &[CONTINUE_SESSION_ENV],
+            Agent::Kilo => &[KILO_SESSION_ENV],
             Agent::Harness => &[],
         }
     }
@@ -158,6 +209,10 @@ impl Agent {
             Agent::Codex => resolve_codex_session(session),
             Agent::Devin => resolve_devin_session(session),
             Agent::Freebuff => resolve_freebuff_session(session, repo_root),
+            Agent::Qwen => resolve_qwen_session(session),
+            Agent::Cursor => resolve_cursor_session(session),
+            Agent::Continue => resolve_continue_session(session),
+            Agent::Kilo => resolve_kilo_session(session),
             Agent::Harness => {
                 let path = Path::new(session);
                 path.is_file()
@@ -175,6 +230,10 @@ impl Agent {
             Agent::Codex => find_matching_codex_log(repo_root),
             Agent::Devin => find_matching_devin_log(repo_root),
             Agent::Freebuff => find_matching_freebuff_log(repo_root),
+            Agent::Qwen => find_matching_qwen_log(repo_root),
+            Agent::Cursor => find_matching_cursor_log(repo_root),
+            Agent::Continue => find_matching_continue_log(repo_root),
+            Agent::Kilo => find_matching_kilo_log(repo_root),
             Agent::Harness => None,
         }
     }
@@ -188,6 +247,10 @@ impl Agent {
             Agent::Codex => find_latest_codex_log(repo_root),
             Agent::Devin => find_latest_devin_log(repo_root),
             Agent::Freebuff => find_latest_freebuff_log(repo_root),
+            Agent::Qwen => find_latest_qwen_log(repo_root),
+            Agent::Cursor => find_latest_cursor_log(repo_root),
+            Agent::Continue => find_latest_continue_log(repo_root),
+            Agent::Kilo => find_latest_kilo_log(repo_root),
             Agent::Harness => None,
         }
     }
@@ -205,6 +268,10 @@ impl Agent {
             Agent::Codex => load_codex(path, session_id, repo_root),
             Agent::Devin => load_devin(path, session_id, repo_root),
             Agent::Freebuff => load_freebuff(path, session_id, repo_root),
+            Agent::Qwen => load_qwen(path, session_id, repo_root),
+            Agent::Cursor => load_cursor(path, session_id, repo_root),
+            Agent::Continue => load_continue(path, session_id, repo_root),
+            Agent::Kilo => load_kilo(path, session_id, repo_root),
             Agent::Harness => load_harness(path, session_id),
             Agent::OpenCode => {
                 if path.extension().and_then(|ext| ext.to_str()) == Some("db") {
@@ -1549,31 +1616,58 @@ fn find_antigravity_log_from_db(repo_root: &Path) -> Option<(String, PathBuf)> {
     None
 }
 
-/// Scan a file line-by-line for any pattern up to a byte limit.
+/// Scan a file for any pattern up to a byte limit.
+///
+/// Reads fixed-size chunks and searches each window with `memmem`, which uses
+/// SIMD instructions inside `memchr`. The tail of each chunk is kept as an
+/// overlap so a match that crosses a chunk boundary is still found, and no
+/// per-line `String` is allocated.
 fn scan_file_for_patterns(path: &Path, patterns: &[String]) -> bool {
-    let file = match fs::File::open(path) {
-        Ok(f) => f,
-        Err(_) => return false,
+    let Ok(mut file) = fs::File::open(path) else {
+        return false;
     };
-    let reader = std::io::BufReader::new(file);
-    let mut bytes_read = 0;
-    const MAX_SCAN_BYTES: usize = 2 * 1024 * 1024; // 2 MB
+    let finders: Vec<memmem::Finder> = patterns
+        .iter()
+        .filter(|pattern| !pattern.is_empty())
+        .map(|pattern| memmem::Finder::new(pattern.as_bytes()))
+        .collect();
+    if finders.is_empty() {
+        return false;
+    }
 
-    for line in reader.lines() {
-        let line = match line {
-            Ok(l) => l,
+    const MAX_SCAN_BYTES: usize = 2 * 1024 * 1024; // 2 MB
+    const CHUNK_BYTES: usize = 64 * 1024;
+    let overlap = patterns
+        .iter()
+        .map(|pattern| pattern.len())
+        .max()
+        .unwrap_or(1)
+        .saturating_sub(1);
+    let mut buffer = vec![0u8; CHUNK_BYTES + overlap];
+    let mut carry = 0usize;
+    let mut bytes_read = 0usize;
+
+    loop {
+        let read = match file.read(&mut buffer[carry..]) {
+            Ok(0) => break,
+            Ok(count) => count,
             Err(_) => break,
         };
-        bytes_read += line.len();
-        for pattern in patterns {
-            if line.contains(pattern) {
-                return true;
-            }
+        let end = carry + read;
+        let window = &buffer[..end];
+        if finders.iter().any(|finder| finder.find(window).is_some()) {
+            return true;
         }
+        bytes_read += read;
         if bytes_read >= MAX_SCAN_BYTES {
             break;
         }
+
+        let keep = end.min(overlap);
+        buffer.copy_within(end - keep..end, 0);
+        carry = keep;
     }
+
     false
 }
 
@@ -4477,6 +4571,914 @@ pub fn load_freebuff(
     parse_freebuff_reader(reader, session_id, repo_root)
 }
 
+/// Qwen Code home directory (`~/.qwen` by default).
+fn qwen_home_dir() -> Option<PathBuf> {
+    if let Ok(dir) = std::env::var(QWEN_HOME_ENV) {
+        let path = PathBuf::from(dir);
+        if path.is_dir() {
+            return Some(path);
+        }
+    }
+    let home = std::env::var_os("HOME").map(PathBuf::from)?;
+    let dir = home.join(".qwen");
+    dir.is_dir().then_some(dir)
+}
+
+fn repo_root_variants(root: &Path) -> Vec<PathBuf> {
+    let mut roots = vec![root.to_path_buf()];
+    if let Ok(can) = fs::canonicalize(root)
+        && can != root
+        && !roots.contains(&can)
+    {
+        roots.push(can);
+    }
+    let root_str = root.to_string_lossy();
+    if let Some(stripped) = root_str.strip_prefix("/private") {
+        let path = PathBuf::from(stripped);
+        if !roots.contains(&path) {
+            roots.push(path);
+        }
+    }
+    roots
+}
+
+/// Find the newest Qwen Code chat for this repository.
+pub fn find_matching_qwen_log(root: &Path) -> Option<(String, PathBuf)> {
+    let dir = qwen_home_dir()?;
+    let projects = dir.join("projects");
+    let mut candidates: Vec<(SystemTime, String, PathBuf)> = Vec::new();
+    for variant in repo_root_variants(root) {
+        let encoded = encode_claude_project_path(&variant);
+        let chats = projects.join(&encoded).join("chats");
+        collect_qwen_chats(&chats, &mut candidates);
+    }
+    candidates.sort_by_key(|a| std::cmp::Reverse(a.0));
+    candidates.dedup_by(|a, b| a.2 == b.2);
+    candidates
+        .into_iter()
+        .next()
+        .map(|(_, id, path)| (id, path))
+}
+
+fn collect_qwen_chats(dir: &Path, candidates: &mut Vec<(SystemTime, String, PathBuf)>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_file() && path.extension().and_then(|s| s.to_str()) == Some("jsonl") {
+            let id = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("qwen")
+                .to_string();
+            let mtime = fs::metadata(&path)
+                .and_then(|m| m.modified())
+                .unwrap_or(UNIX_EPOCH);
+            candidates.push((mtime, id, path));
+        }
+    }
+}
+
+/// Find the latest Qwen Code chat, preferring the current repository.
+pub fn find_latest_qwen_log(repo_root: Option<&Path>) -> Option<(String, PathBuf)> {
+    if let Some(root) = repo_root {
+        return find_matching_qwen_log(root);
+    }
+    let dir = qwen_home_dir()?;
+    let projects = dir.join("projects");
+    let mut candidates = Vec::new();
+    if let Ok(entries) = fs::read_dir(&projects) {
+        for entry in entries.flatten() {
+            collect_qwen_chats(&entry.path().join("chats"), &mut candidates);
+        }
+    }
+    candidates.sort_by_key(|a| std::cmp::Reverse(a.0));
+    candidates
+        .into_iter()
+        .next()
+        .map(|(_, id, path)| (id, path))
+}
+
+/// Resolve a Qwen Code session by ID or transcript path.
+pub fn resolve_qwen_session(session: &str) -> Option<(String, PathBuf)> {
+    let path = Path::new(session);
+    if path.is_file() {
+        let name = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("qwen")
+            .to_string();
+        return Some((name, path.to_path_buf()));
+    }
+    if path.is_dir() {
+        let mut candidates = Vec::new();
+        collect_qwen_chats(path, &mut candidates);
+        candidates.sort_by_key(|a| std::cmp::Reverse(a.0));
+        if let Some((_, id, path)) = candidates.into_iter().next() {
+            return Some((id, path));
+        }
+    }
+    let dir = qwen_home_dir()?;
+    let projects = dir.join("projects");
+    let entries = fs::read_dir(&projects).ok()?;
+    for entry in entries.flatten() {
+        let file = entry.path().join("chats").join(format!("{session}.jsonl"));
+        if file.is_file() {
+            return Some((session.to_string(), file));
+        }
+    }
+    None
+}
+
+/// Extract visible text from one Qwen Code transcript line.
+fn extract_qwen_text(value: &Value) -> Option<String> {
+    let message = value.get("message").unwrap_or(value);
+    let parts = message.get("parts")?.as_array()?;
+    let mut texts = Vec::new();
+    for part in parts {
+        if part.get("thought").and_then(Value::as_bool) == Some(true) {
+            continue;
+        }
+        if part.get("functionCall").is_some() || part.get("functionResponse").is_some() {
+            continue;
+        }
+        if let Some(text) = part.get("text").and_then(Value::as_str) {
+            let trimmed = text.trim();
+            if !trimmed.is_empty() {
+                texts.push(trimmed.to_string());
+            }
+        }
+    }
+    (!texts.is_empty()).then(|| texts.join("\n"))
+}
+
+/// Parse a Qwen Code transcript from a reader.
+pub fn parse_qwen_reader<R: BufRead>(
+    reader: R,
+    session_id: &str,
+    repo_root: Option<&Path>,
+) -> Result<ChatMessage, String> {
+    let mut latest_prompt: Option<String> = None;
+    let mut last_message: Option<String> = None;
+
+    for line in reader.lines().map_while(Result::ok) {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let Ok(value) = serde_json::from_str::<Value>(trimmed) else {
+            continue;
+        };
+        let kind = value.get("type").and_then(Value::as_str).unwrap_or("");
+        if !matches!(kind, "user" | "assistant") {
+            continue;
+        }
+        let Some(text) = extract_qwen_text(&value) else {
+            continue;
+        };
+        if kind == "user" {
+            if let Some(first) = first_line(&text) {
+                let cleaned = clean_prompt_line(&first);
+                if !cleaned.is_empty() {
+                    latest_prompt = Some(sanitize_file_urls(&cleaned));
+                }
+            }
+        } else {
+            last_message = Some(sanitize_file_urls(&text));
+        }
+    }
+
+    build_simple_chat(
+        "Qwen Code",
+        session_id,
+        None,
+        latest_prompt,
+        last_message,
+        repo_root,
+    )
+}
+
+fn build_simple_chat(
+    provider: &str,
+    session_id: &str,
+    title: Option<String>,
+    latest_prompt: Option<String>,
+    last_message: Option<String>,
+    repo_root: Option<&Path>,
+) -> Result<ChatMessage, String> {
+    let raw_body = last_message.ok_or_else(|| {
+        format!("{provider} session `{session_id}` has no assistant response text to copy")
+    })?;
+    let sanitized_body = sanitize_chat_body(&raw_body, repo_root);
+    let (subject, subject_source) = if let Some(title) = title {
+        (title, SubjectSource::Title)
+    } else if let Some(prompt) = latest_prompt {
+        let sanitized = sanitize_current_path(&sanitize_file_urls(&prompt), repo_root);
+        (sanitized, SubjectSource::LatestPrompt)
+    } else {
+        let line = first_line(&sanitized_body).unwrap_or_else(|| sanitized_body.clone());
+        let sanitized = sanitize_current_path(&sanitize_file_urls(&line), repo_root);
+        (sanitized, SubjectSource::LastMessage)
+    };
+    Ok(ChatMessage {
+        session_id: session_id.to_string(),
+        subject: sanitize_file_urls(&subject),
+        body: sanitized_body,
+        subject_source,
+    })
+}
+
+/// Load and parse a Qwen Code transcript from disk.
+pub fn load_qwen(
+    path: &Path,
+    session_id: &str,
+    repo_root: Option<&Path>,
+) -> Result<ChatMessage, String> {
+    let file = fs::File::open(path).map_err(|e| {
+        format!(
+            "could not open Qwen Code transcript {}: {e}",
+            path.display()
+        )
+    })?;
+    parse_qwen_reader(std::io::BufReader::new(file), session_id, repo_root)
+}
+
+/// Cursor home directory (`~/.cursor` by default).
+fn cursor_home_dir() -> Option<PathBuf> {
+    if let Ok(dir) = std::env::var(CURSOR_HOME_ENV) {
+        let path = PathBuf::from(dir);
+        if path.is_dir() {
+            return Some(path);
+        }
+    }
+    let home = std::env::var_os("HOME").map(PathBuf::from)?;
+    let dir = home.join(".cursor");
+    dir.is_dir().then_some(dir)
+}
+
+/// Encode a filesystem path for Cursor's project directory structure.
+pub fn encode_cursor_project_path(path: &Path) -> String {
+    let s = path.to_string_lossy();
+    let trimmed = s.trim_matches('/');
+    let mut encoded = String::with_capacity(trimmed.len());
+    for c in trimmed.chars() {
+        if c.is_ascii_alphanumeric() {
+            encoded.push(c);
+        } else {
+            encoded.push('-');
+        }
+    }
+    encoded
+}
+
+fn collect_cursor_transcripts(dir: &Path, candidates: &mut Vec<(SystemTime, String, PathBuf)>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let session_dir = entry.path();
+        if !session_dir.is_dir() {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let direct = session_dir.join(format!("{name}.jsonl"));
+        let paths = if direct.is_file() {
+            vec![direct]
+        } else {
+            fs::read_dir(&session_dir)
+                .map(|entries| {
+                    entries
+                        .flatten()
+                        .map(|e| e.path())
+                        .filter(|p| p.extension().and_then(|s| s.to_str()) == Some("jsonl"))
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        for path in paths {
+            let id = path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or(&name)
+                .to_string();
+            let mtime = fs::metadata(&path)
+                .and_then(|m| m.modified())
+                .unwrap_or(UNIX_EPOCH);
+            candidates.push((mtime, id, path));
+        }
+    }
+}
+
+/// Find the newest Cursor transcript for this repository.
+pub fn find_matching_cursor_log(root: &Path) -> Option<(String, PathBuf)> {
+    let home = cursor_home_dir()?;
+    let projects = home.join("projects");
+    let mut candidates = Vec::new();
+    for variant in repo_root_variants(root) {
+        let encoded = encode_cursor_project_path(&variant);
+        let claude_encoded = encode_claude_project_path(&variant);
+        for name in [
+            encoded,
+            claude_encoded,
+            format!("-{}", encode_cursor_project_path(&variant)),
+        ] {
+            collect_cursor_transcripts(
+                &projects.join(&name).join("agent-transcripts"),
+                &mut candidates,
+            );
+        }
+    }
+    candidates.sort_by_key(|a| std::cmp::Reverse(a.0));
+    candidates.dedup_by(|a, b| a.2 == b.2);
+    candidates
+        .into_iter()
+        .next()
+        .map(|(_, id, path)| (id, path))
+}
+
+/// Find the latest Cursor transcript, preferring the current repository.
+pub fn find_latest_cursor_log(repo_root: Option<&Path>) -> Option<(String, PathBuf)> {
+    if let Some(root) = repo_root {
+        return find_matching_cursor_log(root);
+    }
+    let home = cursor_home_dir()?;
+    let projects = home.join("projects");
+    let mut candidates = Vec::new();
+    if let Ok(entries) = fs::read_dir(&projects) {
+        for entry in entries.flatten() {
+            collect_cursor_transcripts(&entry.path().join("agent-transcripts"), &mut candidates);
+        }
+    }
+    candidates.sort_by_key(|a| std::cmp::Reverse(a.0));
+    candidates
+        .into_iter()
+        .next()
+        .map(|(_, id, path)| (id, path))
+}
+
+/// Resolve a Cursor session by ID or transcript path.
+pub fn resolve_cursor_session(session: &str) -> Option<(String, PathBuf)> {
+    let path = Path::new(session);
+    if path.is_file() {
+        let name = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("cursor")
+            .to_string();
+        return Some((name, path.to_path_buf()));
+    }
+    if path.is_dir() {
+        let direct = path.join(format!(
+            "{}.jsonl",
+            path.file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or("cursor")
+        ));
+        if direct.is_file() {
+            let name = direct
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("cursor")
+                .to_string();
+            return Some((name, direct));
+        }
+        let mut candidates = Vec::new();
+        collect_cursor_transcripts(path.parent().unwrap_or(path), &mut candidates);
+        candidates.sort_by_key(|a| std::cmp::Reverse(a.0));
+        if let Some((_, id, file)) = candidates.into_iter().next() {
+            return Some((id, file));
+        }
+    }
+    let home = cursor_home_dir()?;
+    let projects = home.join("projects");
+    for entry in fs::read_dir(&projects).ok()?.flatten() {
+        let dir = entry.path().join("agent-transcripts").join(session);
+        let direct = dir.join(format!("{session}.jsonl"));
+        if direct.is_file() {
+            return Some((session.to_string(), direct));
+        }
+    }
+    None
+}
+
+/// Extract visible text from one Cursor transcript line.
+fn extract_cursor_text(value: &Value) -> Option<String> {
+    let message = value.get("message").unwrap_or(value);
+    let content = message.get("content").or_else(|| value.get("content"))?;
+    match content {
+        Value::String(text) => {
+            let trimmed = text.trim();
+            (!trimmed.is_empty()).then(|| trimmed.to_string())
+        }
+        Value::Array(blocks) => {
+            let mut texts = Vec::new();
+            for block in blocks {
+                let kind = block.get("type").and_then(Value::as_str).unwrap_or("");
+                if kind != "text" && !(kind.is_empty() && block.get("text").is_some()) {
+                    continue;
+                }
+                if let Some(text) = block.get("text").and_then(Value::as_str) {
+                    let trimmed = text.trim();
+                    if !trimmed.is_empty() {
+                        texts.push(trimmed.to_string());
+                    }
+                }
+            }
+            (!texts.is_empty()).then(|| texts.join("\n"))
+        }
+        _ => None,
+    }
+}
+
+fn strip_outer_tag(text: &str, tag: &str) -> String {
+    let trimmed = text.trim();
+    let open = format!("<{tag}>");
+    let close = format!("</{tag}>");
+    if let Some(rest) = trimmed.strip_prefix(&open) {
+        let body = rest.split(&close).next().unwrap_or(rest);
+        return body.trim().to_string();
+    }
+    trimmed.to_string()
+}
+
+/// Parse a Cursor transcript from a reader.
+pub fn parse_cursor_reader<R: BufRead>(
+    reader: R,
+    session_id: &str,
+    repo_root: Option<&Path>,
+) -> Result<ChatMessage, String> {
+    let mut latest_prompt: Option<String> = None;
+    let mut last_message: Option<String> = None;
+    for line in reader.lines().map_while(Result::ok) {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let Ok(value) = serde_json::from_str::<Value>(trimmed) else {
+            continue;
+        };
+        let role = value
+            .get("role")
+            .or_else(|| value.get("type"))
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        let Some(text) = extract_cursor_text(&value) else {
+            continue;
+        };
+        if role == "user" {
+            let query = strip_outer_tag(&text, "user_query");
+            if let Some(first) = first_line(&query) {
+                let cleaned = clean_prompt_line(&first);
+                if !cleaned.is_empty() {
+                    latest_prompt = Some(sanitize_file_urls(&cleaned));
+                }
+            }
+        } else if role == "assistant" {
+            last_message = Some(sanitize_file_urls(&text));
+        }
+    }
+    build_simple_chat(
+        "Cursor",
+        session_id,
+        None,
+        latest_prompt,
+        last_message,
+        repo_root,
+    )
+}
+
+/// Load and parse a Cursor transcript from disk.
+pub fn load_cursor(
+    path: &Path,
+    session_id: &str,
+    repo_root: Option<&Path>,
+) -> Result<ChatMessage, String> {
+    let file = fs::File::open(path)
+        .map_err(|e| format!("could not open Cursor transcript {}: {e}", path.display()))?;
+    parse_cursor_reader(std::io::BufReader::new(file), session_id, repo_root)
+}
+
+/// Continue data directory (`~/.continue` by default).
+fn continue_home_dir() -> Option<PathBuf> {
+    if let Ok(dir) = std::env::var(CONTINUE_GLOBAL_DIR_ENV) {
+        let path = PathBuf::from(dir);
+        if path.is_dir() {
+            return Some(path);
+        }
+    }
+    let home = std::env::var_os("HOME").map(PathBuf::from)?;
+    let dir = home.join(".continue");
+    dir.is_dir().then_some(dir)
+}
+
+fn continue_workspace_matches(value: &Value, root: &Path) -> bool {
+    let Some(dir) = value.get("workspaceDirectory").and_then(Value::as_str) else {
+        return false;
+    };
+    let dir = dir.trim_end_matches('/');
+    let canonical_root = fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+    if Path::new(dir) == root || Path::new(dir) == canonical_root {
+        return true;
+    }
+    fs::canonicalize(dir)
+        .map(|path| path == canonical_root)
+        .unwrap_or(false)
+}
+
+fn collect_continue_sessions(
+    home: &Path,
+    root: Option<&Path>,
+    candidates: &mut Vec<(SystemTime, String, PathBuf)>,
+) {
+    let dir = home.join("sessions");
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() || path.extension().and_then(|s| s.to_str()) != Some("json") {
+            continue;
+        }
+        let id = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("continue")
+            .to_string();
+        let mtime = fs::metadata(&path)
+            .and_then(|m| m.modified())
+            .unwrap_or(UNIX_EPOCH);
+        if let Some(root) = root {
+            let matches = fs::read(&path)
+                .ok()
+                .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+                .map(|value| continue_workspace_matches(&value, root))
+                .unwrap_or(false);
+            if !matches {
+                continue;
+            }
+        }
+        candidates.push((mtime, id, path));
+    }
+}
+
+/// Find the newest Continue session for this repository.
+pub fn find_matching_continue_log(root: &Path) -> Option<(String, PathBuf)> {
+    let home = continue_home_dir()?;
+    let mut candidates = Vec::new();
+    collect_continue_sessions(&home, Some(root), &mut candidates);
+    candidates.sort_by_key(|a| std::cmp::Reverse(a.0));
+    candidates
+        .into_iter()
+        .next()
+        .map(|(_, id, path)| (id, path))
+}
+
+/// Find the latest Continue session, preferring the current repository.
+pub fn find_latest_continue_log(repo_root: Option<&Path>) -> Option<(String, PathBuf)> {
+    if let Some(root) = repo_root {
+        return find_matching_continue_log(root);
+    }
+    let home = continue_home_dir()?;
+    let mut candidates = Vec::new();
+    collect_continue_sessions(&home, None, &mut candidates);
+    candidates.sort_by_key(|a| std::cmp::Reverse(a.0));
+    candidates
+        .into_iter()
+        .next()
+        .map(|(_, id, path)| (id, path))
+}
+
+/// Resolve a Continue session by ID or file path.
+pub fn resolve_continue_session(session: &str) -> Option<(String, PathBuf)> {
+    let path = Path::new(session);
+    if path.is_file() {
+        let name = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("continue")
+            .to_string();
+        return Some((name, path.to_path_buf()));
+    }
+    let home = continue_home_dir()?;
+    let direct = home.join("sessions").join(format!("{session}.json"));
+    if direct.is_file() {
+        return Some((session.to_string(), direct));
+    }
+    None
+}
+
+/// Extract text from a Continue message content field.
+fn extract_continue_text(message: &Value) -> Option<String> {
+    let content = message.get("content")?;
+    match content {
+        Value::String(text) => {
+            let trimmed = text.trim();
+            (!trimmed.is_empty()).then(|| trimmed.to_string())
+        }
+        Value::Array(blocks) => {
+            let mut texts = Vec::new();
+            for block in blocks {
+                let kind = block.get("type").and_then(Value::as_str).unwrap_or("text");
+                if kind != "text" {
+                    continue;
+                }
+                if let Some(text) = block.get("text").and_then(Value::as_str) {
+                    let trimmed = text.trim();
+                    if !trimmed.is_empty() {
+                        texts.push(trimmed.to_string());
+                    }
+                }
+            }
+            (!texts.is_empty()).then(|| texts.join("\n"))
+        }
+        _ => None,
+    }
+}
+
+/// Parse a Continue session JSON value.
+pub fn parse_continue_value(
+    value: &Value,
+    session_id: &str,
+    repo_root: Option<&Path>,
+) -> Result<ChatMessage, String> {
+    let title = value
+        .get("title")
+        .and_then(Value::as_str)
+        .map(single_line)
+        .filter(|title| !title.is_empty() && !is_placeholder_title(title))
+        .map(|title| sanitize_file_urls(&title));
+    let mut latest_prompt = None;
+    let mut last_message = None;
+    if let Some(history) = value.get("history").and_then(Value::as_array) {
+        for entry in history {
+            let message = entry.get("message").unwrap_or(entry);
+            let role = message.get("role").and_then(Value::as_str).unwrap_or("");
+            let Some(text) = extract_continue_text(message) else {
+                continue;
+            };
+            if role == "user" {
+                if let Some(first) = first_line(&text) {
+                    let cleaned = clean_prompt_line(&first);
+                    if !cleaned.is_empty() {
+                        latest_prompt = Some(sanitize_file_urls(&cleaned));
+                    }
+                }
+            } else if role == "assistant" {
+                last_message = Some(sanitize_file_urls(&text));
+            }
+        }
+    }
+    build_simple_chat(
+        "Continue",
+        session_id,
+        title,
+        latest_prompt,
+        last_message,
+        repo_root,
+    )
+}
+
+/// Load and parse a Continue session file from disk.
+pub fn load_continue(
+    path: &Path,
+    session_id: &str,
+    repo_root: Option<&Path>,
+) -> Result<ChatMessage, String> {
+    let bytes = fs::read(path)
+        .map_err(|e| format!("could not read Continue session {}: {e}", path.display()))?;
+    let value: Value = serde_json::from_slice(&bytes)
+        .map_err(|e| format!("invalid Continue session JSON: {e}"))?;
+    let id = value
+        .get("sessionId")
+        .and_then(Value::as_str)
+        .unwrap_or(session_id);
+    parse_continue_value(&value, id, repo_root)
+}
+
+/// Kilo data directory (`~/.local/share/kilo` by default).
+fn kilo_data_dir() -> Option<PathBuf> {
+    if let Ok(dir) = std::env::var(KILO_HOME_ENV) {
+        let path = PathBuf::from(dir);
+        if path.is_dir() {
+            return Some(path);
+        }
+    }
+    std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share")))
+        .map(|dir| dir.join("kilo"))
+}
+
+/// Path to the Kilo SQLite database, honoring `KILO_DB`.
+fn kilo_db_path() -> Option<PathBuf> {
+    if let Ok(db) = std::env::var(KILO_DB_ENV) {
+        let path = PathBuf::from(db);
+        if path.is_file() {
+            return Some(path);
+        }
+        return None;
+    }
+    let dir = kilo_data_dir()?;
+    let db = dir.join("kilo.db");
+    db.is_file().then_some(db)
+}
+
+fn sqlite_json(db: &Path, sql: &str) -> Option<Vec<Value>> {
+    let output = Command::new("sqlite3")
+        .arg("-json")
+        .arg(db)
+        .arg(sql)
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&output.stdout);
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    serde_json::from_str::<Vec<Value>>(trimmed).ok()
+}
+
+fn sql_quote(value: &str) -> String {
+    value.replace('\'', "''")
+}
+
+/// Find the newest Kilo session for this repository.
+pub fn find_matching_kilo_log(root: &Path) -> Option<(String, PathBuf)> {
+    let db = kilo_db_path()?;
+    let canonical_root = fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+    let root_str = root.display().to_string();
+    let canonical_str = canonical_root.display().to_string();
+    let rows = sqlite_json(
+        &db,
+        "SELECT id, directory, time_updated FROM session ORDER BY time_updated DESC;",
+    )?;
+    for row in rows {
+        let Some(id) = row.get("id").and_then(Value::as_str) else {
+            continue;
+        };
+        let directory = row
+            .get("directory")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .trim_end_matches('/');
+        let matches = directory == root_str
+            || directory == canonical_str
+            || fs::canonicalize(directory)
+                .map(|path| path == canonical_root)
+                .unwrap_or(false);
+        if matches {
+            return Some((id.to_string(), db));
+        }
+    }
+    None
+}
+
+/// Find the latest Kilo session, preferring the current repository.
+pub fn find_latest_kilo_log(repo_root: Option<&Path>) -> Option<(String, PathBuf)> {
+    if let Some(root) = repo_root {
+        return find_matching_kilo_log(root);
+    }
+    let db = kilo_db_path()?;
+    let rows = sqlite_json(
+        &db,
+        "SELECT id FROM session ORDER BY time_updated DESC LIMIT 1;",
+    )?;
+    let id = rows.first()?.get("id").and_then(Value::as_str)?;
+    Some((id.to_string(), db))
+}
+
+/// Resolve a Kilo session by session ID or database path.
+pub fn resolve_kilo_session(session: &str) -> Option<(String, PathBuf)> {
+    let path = Path::new(session);
+    if path.is_file() {
+        if path.extension().and_then(|s| s.to_str()) == Some("db") {
+            let rows = sqlite_json(
+                path,
+                "SELECT id FROM session ORDER BY time_updated DESC LIMIT 1;",
+            )?;
+            let id = rows.first()?.get("id").and_then(Value::as_str)?;
+            return Some((id.to_string(), path.to_path_buf()));
+        }
+        return None;
+    }
+    let db = kilo_db_path()?;
+    let rows = sqlite_json(
+        &db,
+        &format!(
+            "SELECT id FROM session WHERE id = '{}' OR id LIKE '{}%' ORDER BY time_updated DESC LIMIT 1;",
+            sql_quote(session),
+            sql_quote(session)
+        ),
+    )?;
+    let id = rows.first()?.get("id").and_then(Value::as_str)?;
+    Some((id.to_string(), db))
+}
+
+fn kilo_message_text(db: &Path, message_id: &str) -> Option<String> {
+    let rows = sqlite_json(
+        db,
+        &format!(
+            "SELECT data FROM part WHERE message_id = '{}' ORDER BY time_created, id;",
+            sql_quote(message_id)
+        ),
+    )?;
+    let mut texts = Vec::new();
+    for row in rows {
+        let Some(data) = row.get("data").and_then(Value::as_str) else {
+            continue;
+        };
+        let Ok(part) = serde_json::from_str::<Value>(data) else {
+            continue;
+        };
+        if part.get("type").and_then(Value::as_str) != Some("text") {
+            continue;
+        }
+        if part.get("synthetic").and_then(Value::as_bool) == Some(true) {
+            continue;
+        }
+        if let Some(text) = part.get("text").and_then(Value::as_str) {
+            let trimmed = text.trim();
+            if !trimmed.is_empty() {
+                texts.push(trimmed.to_string());
+            }
+        }
+    }
+    (!texts.is_empty()).then(|| texts.join("\n"))
+}
+
+/// Load and parse a Kilo session from its SQLite database.
+pub fn load_kilo(
+    db: &Path,
+    session_id: &str,
+    repo_root: Option<&Path>,
+) -> Result<ChatMessage, String> {
+    let title_rows = sqlite_json(
+        db,
+        &format!(
+            "SELECT title FROM session WHERE id = '{}' LIMIT 1;",
+            sql_quote(session_id)
+        ),
+    );
+    let title = title_rows
+        .as_ref()
+        .and_then(|rows| rows.first())
+        .and_then(|row| row.get("title").and_then(Value::as_str))
+        .map(single_line)
+        .filter(|title| !title.is_empty() && !is_placeholder_title(title))
+        .map(|title| sanitize_file_urls(&title));
+
+    let rows = sqlite_json(
+        db,
+        &format!(
+            "SELECT id, data FROM message WHERE session_id = '{}' ORDER BY time_created, id;",
+            sql_quote(session_id)
+        ),
+    )
+    .unwrap_or_default();
+    let mut latest_prompt = None;
+    let mut last_message = None;
+    for row in rows {
+        let Some(message_id) = row.get("id").and_then(Value::as_str) else {
+            continue;
+        };
+        let Some(data) = row.get("data").and_then(Value::as_str) else {
+            continue;
+        };
+        let Ok(message) = serde_json::from_str::<Value>(data) else {
+            continue;
+        };
+        let role = message.get("role").and_then(Value::as_str).unwrap_or("");
+        if !matches!(role, "user" | "assistant") {
+            continue;
+        }
+        let Some(text) = kilo_message_text(db, message_id) else {
+            continue;
+        };
+        if role == "user" {
+            if let Some(first) = first_line(&text) {
+                let cleaned = clean_prompt_line(&first);
+                if !cleaned.is_empty() {
+                    latest_prompt = Some(sanitize_file_urls(&cleaned));
+                }
+            }
+        } else {
+            last_message = Some(sanitize_file_urls(&text));
+        }
+    }
+    build_simple_chat(
+        "Kilo",
+        session_id,
+        title,
+        latest_prompt,
+        last_message,
+        repo_root,
+    )
+}
+
 /// Load and parse a session export or conversation log.
 ///
 /// Sources supported:
@@ -4582,7 +5584,7 @@ fn load_raw(
     }
 
     Err(format!(
-        "no OpenCode session, Antigravity log, Claude Code session, Codex session, Devin log, or Freebuff session found; set {SESSION_ENV}, {ANTIGRAVITY_SESSION_ENV}, {CLAUDE_SESSION_ENV}, {CODEX_SESSION_ENV}, {DEVIN_SESSION_ENV}, {FREEBUFF_SESSION_ENV}, or pass --chat-session <ID>"
+        "no OpenCode session, Antigravity log, Claude Code session, Codex session, Devin log, Freebuff session, Qwen Code session, Cursor session, Continue session, or Kilo session found; set {SESSION_ENV}, {ANTIGRAVITY_SESSION_ENV}, {CLAUDE_SESSION_ENV}, {CODEX_SESSION_ENV}, {DEVIN_SESSION_ENV}, {FREEBUFF_SESSION_ENV}, {QWEN_SESSION_ENV}, {CURSOR_SESSION_ENV}, {CONTINUE_SESSION_ENV}, {KILO_SESSION_ENV}, or pass --chat-session <ID>"
     ))
 }
 
@@ -6457,6 +7459,80 @@ Router has been refactored to use async handlers across all routes.
             cleaned,
             "### Summary of Changes\n\n1. Added unit test\n2. Updated documentation"
         );
+    }
+
+    #[test]
+    fn scan_file_finds_pattern_across_chunk_boundary() {
+        let path = std::env::temp_dir().join(format!("mm-scan-overlap-{}.txt", std::process::id()));
+        let mut data = vec![b'.'; 64 * 1024 - 4];
+        data.extend_from_slice(b"/repo/path");
+        data.extend_from_slice(&vec![b'.'; 64 * 1024]);
+        fs::write(&path, &data).unwrap();
+        assert!(scan_file_for_patterns(&path, &["/repo/path".to_string()]));
+        assert!(!scan_file_for_patterns(&path, &["/other/path".to_string()]));
+        let _ = fs::remove_file(path);
+    }
+
+    #[test]
+    fn parses_qwen_code_transcript() {
+        let transcript = concat!(
+            "{\"type\":\"system\",\"subtype\":\"slash_command\"}\n",
+            "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"parts\":[{\"text\":\"first request\"}]}}\n",
+            "{\"type\":\"assistant\",\"message\":{\"role\":\"model\",\"parts\":[{\"text\":\"first answer\"}]}}\n",
+            "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"parts\":[{\"text\":\"latest request\\nwith detail\"}]}}\n",
+            "{\"type\":\"assistant\",\"message\":{\"role\":\"model\",\"parts\":[{\"text\":\"thought\",\"thought\":true},{\"text\":\"final answer\"},{\"functionCall\":{\"name\":\"run\"}}]}}\n",
+            "{\"type\":\"tool_result\",\"message\":{\"role\":\"user\",\"parts\":[{\"functionResponse\":{\"name\":\"run\",\"response\":{}}}]}}\n"
+        );
+        let message = parse_qwen_reader(
+            std::io::Cursor::new(transcript.as_bytes()),
+            "qwen-session",
+            None,
+        )
+        .unwrap();
+        assert_eq!(message.subject, "latest request");
+        assert_eq!(message.subject_source, SubjectSource::LatestPrompt);
+        assert_eq!(message.body, "final answer");
+    }
+
+    #[test]
+    fn parses_cursor_transcript() {
+        let transcript = concat!(
+            "{\"role\":\"user\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"<user_query>\\nadd cursor support\\n</user_query>\"}]}}\n",
+            "{\"role\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"Added Cursor support.\"}]}}\n"
+        );
+        let message = parse_cursor_reader(
+            std::io::Cursor::new(transcript.as_bytes()),
+            "cursor-session",
+            None,
+        )
+        .unwrap();
+        assert_eq!(message.subject, "add cursor support");
+        assert_eq!(message.body, "Added Cursor support.");
+        assert_eq!(
+            encode_cursor_project_path(Path::new("/Users/user/proj")),
+            "Users-user-proj"
+        );
+    }
+
+    #[test]
+    fn parses_continue_session() {
+        let value: Value = serde_json::from_str(
+            r#"{
+                "sessionId": "cont-1",
+                "title": "Add Continue support",
+                "workspaceDirectory": "/Users/user/proj",
+                "history": [
+                    {"message": {"role": "user", "content": [{"type": "text", "text": "please add continue"}]}},
+                    {"message": {"role": "assistant", "content": "Implemented Continue support."}}
+                ]
+            }"#,
+        )
+        .unwrap();
+        let message = parse_continue_value(&value, "cont-1", None).unwrap();
+        assert_eq!(message.session_id, "cont-1");
+        assert_eq!(message.subject, "Add Continue support");
+        assert_eq!(message.subject_source, SubjectSource::Title);
+        assert_eq!(message.body, "Implemented Continue support.");
     }
 
     #[test]

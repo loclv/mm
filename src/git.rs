@@ -463,6 +463,40 @@ pub fn parse_name_status_z<'a>(bytes: &'a [u8]) -> Result<Vec<FileChange<'a>>, S
     Ok(changes)
 }
 
+/// Iterator over lines that finds each newline with SIMD-accelerated `memchr`.
+struct SimdLines<'a> {
+    rest: &'a str,
+    done: bool,
+}
+
+impl<'a> Iterator for SimdLines<'a> {
+    type Item = &'a str;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.done {
+            return None;
+        }
+        match memchr(b'\n', self.rest.as_bytes()) {
+            Some(pos) => {
+                let line = &self.rest[..pos];
+                self.rest = &self.rest[pos + 1..];
+                Some(line.strip_suffix('\r').unwrap_or(line))
+            }
+            None => {
+                self.done = true;
+                (!self.rest.is_empty()).then(|| self.rest.strip_suffix('\r').unwrap_or(self.rest))
+            }
+        }
+    }
+}
+
+fn simd_lines(text: &str) -> SimdLines<'_> {
+    SimdLines {
+        rest: text,
+        done: false,
+    }
+}
+
 /// Parse newline-separated `git diff-index --name-status` text with zero copies.
 ///
 /// This exists for hooks and scripts which already have the text and do not
@@ -470,9 +504,7 @@ pub fn parse_name_status_z<'a>(bytes: &'a [u8]) -> Result<Vec<FileChange<'a>>, S
 pub fn parse_name_status_text<'a>(text: &'a str) -> Result<Vec<FileChange<'a>>, String> {
     let mut changes = Vec::new();
 
-    for line in text.lines() {
-        let line = line.trim_end_matches('\r');
-
+    for line in simd_lines(text) {
         if line.trim().is_empty() {
             continue;
         }
@@ -514,7 +546,7 @@ pub fn extract_diff_comments(diff: &str) -> String {
     let mut comments: Vec<String> = Vec::new();
     let mut current_file: Option<&str> = None;
 
-    for line in diff.lines() {
+    for line in simd_lines(diff) {
         if line.starts_with("+++") {
             // Track the file the following added lines belong to so comment
             // detection can stay language-aware (e.g. skip markdown headings).
@@ -569,7 +601,7 @@ pub fn extract_added_markdown(diff: &str) -> String {
     let mut lines: Vec<String> = Vec::new();
 
     // Everything before the first hunk is the file header.
-    for line in diff.lines().skip_while(|line| !line.starts_with("@@")) {
+    for line in simd_lines(diff).skip_while(|line| !line.starts_with("@@")) {
         let Some(added) = line.strip_prefix('+') else {
             continue;
         };

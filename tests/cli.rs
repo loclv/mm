@@ -98,6 +98,10 @@ impl Repo {
             "DEVIN_SESSION_ID",
             "FREEBUFF_SESSION_ID",
             "CODEBUFF_SESSION_ID",
+            "QWEN_SESSION_ID",
+            "CURSOR_SESSION_ID",
+            "CONTINUE_SESSION_ID",
+            "KILO_SESSION_ID",
         ] {
             command.env_remove(key);
         }
@@ -3133,6 +3137,144 @@ fn copies_message_from_harness_jsonl_transcript_file() {
 
     assert!(output.status.success(), "{}", stderr(&output));
     assert_eq!(stdout(&output), "feat: from jsonl\n\nBody from jsonl.");
+}
+
+#[test]
+fn chat_auto_detects_qwen_by_project_path() {
+    let repo = Repo::new();
+    repo.write("a.txt", "content a\n");
+    repo.git(&["add", "a.txt"]);
+
+    let qwen_home = std::env::temp_dir().join(format!("mm-test-qwen-home-{}", std::process::id()));
+    let chats = qwen_home
+        .join("projects")
+        .join(mm::chat::encode_claude_project_path(repo.path()))
+        .join("chats");
+    fs::create_dir_all(&chats).unwrap();
+    let transcript = concat!(
+        "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"parts\":[{\"text\":\"qwen feature prompt\"}]}}\n",
+        "{\"type\":\"assistant\",\"message\":{\"role\":\"model\",\"parts\":[{\"text\":\"Implemented qwen feature.\"}]}}\n"
+    );
+    fs::write(chats.join("qwen-session.jsonl"), transcript).unwrap();
+
+    let output = repo.mm_with_env(
+        &["--chat", "--print"],
+        &[("QWEN_HOME", &qwen_home.to_string_lossy())],
+    );
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(
+        stdout(&output),
+        "qwen feature prompt\n\nImplemented qwen feature."
+    );
+
+    let _ = fs::remove_dir_all(qwen_home);
+}
+
+#[test]
+fn chat_auto_detects_cursor_transcript() {
+    let repo = Repo::new();
+    repo.write("a.txt", "content a\n");
+    repo.git(&["add", "a.txt"]);
+
+    let cursor_home =
+        std::env::temp_dir().join(format!("mm-test-cursor-home-{}", std::process::id()));
+    let session = "cursor-session-1";
+    let dir = cursor_home
+        .join("projects")
+        .join(mm::chat::encode_cursor_project_path(repo.path()))
+        .join("agent-transcripts")
+        .join(session);
+    fs::create_dir_all(&dir).unwrap();
+    let transcript = concat!(
+        "{\"role\":\"user\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"<user_query>\\ncursor prompt\\n</user_query>\"}]}}\n",
+        "{\"role\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"Implemented cursor change.\"}]}}\n"
+    );
+    fs::write(dir.join(format!("{session}.jsonl")), transcript).unwrap();
+
+    let output = repo.mm_with_env(
+        &["--cursor", "--print"],
+        &[("CURSOR_HOME", &cursor_home.to_string_lossy())],
+    );
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(
+        stdout(&output),
+        "cursor prompt\n\nImplemented cursor change."
+    );
+
+    let _ = fs::remove_dir_all(cursor_home);
+}
+
+#[test]
+fn chat_auto_detects_continue_session() {
+    let repo = Repo::new();
+    repo.write("a.txt", "content a\n");
+    repo.git(&["add", "a.txt"]);
+
+    let cont_home =
+        std::env::temp_dir().join(format!("mm-test-continue-home-{}", std::process::id()));
+    let sessions = cont_home.join("sessions");
+    fs::create_dir_all(&sessions).unwrap();
+    let session = format!(
+        r#"{{"sessionId":"cont-1","title":"Add Continue support","workspaceDirectory":"{}","history":[{{"message":{{"role":"user","content":"continue prompt"}}}},{{"message":{{"role":"assistant","content":"Implemented Continue change."}}}}]}}"#,
+        repo.path().display()
+    );
+    fs::write(sessions.join("cont-1.json"), session).unwrap();
+
+    let output = repo.mm_with_env(
+        &["--chat", "--print"],
+        &[("CONTINUE_GLOBAL_DIR", &cont_home.to_string_lossy())],
+    );
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(
+        stdout(&output),
+        "Add Continue support\n\nImplemented Continue change."
+    );
+
+    let _ = fs::remove_dir_all(cont_home);
+}
+
+#[test]
+fn chat_auto_detects_kilo_database_session() {
+    if Command::new("sqlite3").arg("--version").output().is_err() {
+        return;
+    }
+    let repo = Repo::new();
+    repo.write("a.txt", "content a\n");
+    repo.git(&["add", "a.txt"]);
+
+    let kilo_home = std::env::temp_dir().join(format!("mm-test-kilo-home-{}", std::process::id()));
+    fs::create_dir_all(&kilo_home).unwrap();
+    let db = kilo_home.join("kilo.db");
+    let path = repo.path().display().to_string().replace('\'', "''");
+    let sql = format!(
+        concat!(
+            "CREATE TABLE session (id text, directory text, title text, time_updated integer);",
+            "CREATE TABLE message (id text, session_id text, time_created integer, data text);",
+            "CREATE TABLE part (id text, message_id text, session_id text, time_created integer, data text);",
+            "INSERT INTO session VALUES ('ses-kilo', '{path}', 'New session - placeholder', 1);",
+            "INSERT INTO message VALUES ('msg-1', 'ses-kilo', 1, '{{\"role\":\"user\"}}');",
+            "INSERT INTO message VALUES ('msg-2', 'ses-kilo', 2, '{{\"role\":\"assistant\"}}');",
+            "INSERT INTO part VALUES ('prt-1', 'msg-1', 'ses-kilo', 1, '{{\"type\":\"text\",\"text\":\"kilo prompt\"}}');",
+            "INSERT INTO part VALUES ('prt-2', 'msg-2', 'ses-kilo', 2, '{{\"type\":\"reasoning\",\"text\":\"hidden\"}}');",
+            "INSERT INTO part VALUES ('prt-3', 'msg-2', 'ses-kilo', 3, '{{\"type\":\"text\",\"text\":\"Implemented kilo change.\"}}');"
+        ),
+        path = path
+    );
+    let status = Command::new("sqlite3")
+        .arg(&db)
+        .arg(sql)
+        .status()
+        .expect("create kilo db");
+    assert!(status.success(), "sqlite3 failed");
+
+    let output = repo.mm_with_env(
+        &["--chat", "--print"],
+        &[("KILO_HOME", &kilo_home.to_string_lossy())],
+    );
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(stdout(&output), "kilo prompt\n\nImplemented kilo change.");
+
+    let _ = fs::remove_dir_all(kilo_home);
 }
 
 #[test]

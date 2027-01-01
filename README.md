@@ -17,9 +17,8 @@ mm
 By default there is no AI or network call. The message is built from the paths
 and change types that Git reports.
 If the project has a commitlint configuration, its type,
-scope and length rules are applied too. Inside OpenCode, Antigravity, Claude Code, Codex, Devin / Codeium, or Freebuff / Codebuff, `--chat`, `--opencode`, `--agy`, `--claude`, `--codex`, `--devin`, or `--freebuff`
-can copy the session/prompt and last assistant message instead; see
-[Using an OpenCode, Antigravity, Claude Code, Codex, Devin / Codeium, or Freebuff / Codebuff chat](#using-an-opencode-antigravity-claude-code-codex-devin-or-codeium-or-freebuff-or-codebuff-chat).
+scope and length rules are applied too. Inside OpenCode, Antigravity, Claude Code, Codex, Devin / Codeium, Freebuff / Codebuff, Qwen Code, Cursor, Continue, or Kilo, `--chat`, `--opencode`, `--agy`, `--claude`, `--codex`, `--devin`, `--freebuff`, `--qwen`, `--cursor`, `--continue`, or `--kilo` can copy the session/prompt and last assistant message instead; see
+[Using an OpenCode, Antigravity, Claude Code, Codex, Devin / Codeium, Freebuff / Codebuff, Qwen Code, Cursor, Continue, or Kilo chat](#using-an-opencode-antigravity-claude-code-codex-devin-codeium-freebuff-codebuff-qwen-code-cursor-continue-or-kilo-chat).
 
 ## Problems
 
@@ -107,7 +106,7 @@ mm --json # Show the message as JSON without committing
 mm --add # Stage everything (including new files), then commit
 mm --edit # Open the editor before committing
 mm --staged # Use only staged changes
-mm --chat # Copy the current OpenCode, Antigravity, Claude Code, Codex, Devin, or Freebuff chat
+mm --chat # Copy the current assistant chat
 mm -o # Copy the current OpenCode session (same as --opencode or --oc)
 mm --agy # Copy the latest Antigravity log commit message
 mm --claude # Copy the latest Claude Code log commit message
@@ -116,6 +115,10 @@ mm --codex # Copy the latest Codex log commit message
 mm codex # Same as --codex (long options may omit --, e.g. `mm print`)
 mm --devin # Copy the latest Devin / Cascade log commit message
 mm --freebuff # Copy the latest Freebuff / Codebuff log commit message
+mm --qwen # Copy the latest Qwen Code log commit message
+mm --cursor # Copy the latest Cursor log commit message
+mm --continue # Copy the latest Continue log commit message
+mm --kilo # Copy the latest Kilo log commit message
 mm -m 'JIRA-1: fix' # Keep an existing prefix/description (or override a chat subject)
 mm --completions zsh # Print shell completions (bash, zsh, or fish)
 ```
@@ -151,12 +154,12 @@ when running without any staged changes. To disable this, set `"autoAdd": false`
 }
 ```
 
-### Using an OpenCode, Antigravity, Claude Code, Codex, Devin or Codeium, or Freebuff or Codebuff chat
+### Using an OpenCode, Antigravity, Claude Code, Codex, Devin / Codeium, Freebuff / Codebuff, Qwen Code, Cursor, Continue, or Kilo chat
 
-`mm` can extract the commit message from OpenCode, Antigravity, Claude Code, Codex, Devin / Codeium, or Freebuff / Codebuff chats:
+`mm` can extract the commit message from OpenCode, Antigravity, Claude Code, Codex, Devin / Codeium, Freebuff / Codebuff, Qwen Code, Cursor, Continue, or Kilo chats:
 
 ```sh
-mm --chat --print # preview the message (auto-detects OpenCode, Antigravity, Claude Code, Codex, Devin, or Freebuff)
+mm --chat --print # preview the message (auto-detects any supported session)
 mm --opencode --print # preview message from the current OpenCode session
 mm oc --print # same as `mm --opencode --print`
 mm -os --print # choose a recent OpenCode session and preview
@@ -171,6 +174,10 @@ mm codex --print # same as `mm --codex --print`
 mm --devin --print # preview message from the latest Devin / Cascade log
 mm --freebuff --print # preview message from the latest Freebuff / Codebuff log
 mm --freebuff # commit using the latest Freebuff / Codebuff log
+mm --qwen --print # preview message from the latest Qwen Code log
+mm --cursor --print # preview message from the latest Cursor log
+mm --continue --print # preview message from the latest Continue log
+mm --kilo --print # preview message from the latest Kilo log
 mm hn --hn-input msg.txt --print # preview a message from a custom harness
 ```
 
@@ -180,9 +187,13 @@ mm hn --hn-input msg.txt --print # preview a message from a custom harness
 - Codex: Transcript logs from `~/.codex/sessions/` (or `CODEX_SESSION_ID`) are read. Auto-detection copies only a session whose project path matches the current repository. The subject is the thread title from `session_index.jsonl` (or latest user prompt line), and the body is the last assistant response.
 - Devin / Codeium: Devin ATIF JSON/JSONL transcripts and Codeium Windsurf Cascade trajectory markdown files from `~/.local/share/devin/cli/transcripts`, `~/.config/devin`, `~/.devin`, `~/.codeium/windsurf/cascade` (or `DEVIN_HOME`, `DEVIN_SESSION_ID`) are read. The subject is the session title or latest user prompt line, and the body is the last assistant text response.
 - Freebuff / Codebuff: Chat transcripts from `~/.config/manicode/projects/<project>/chats/<chat-id>/chat-messages.json` (or `FREEBUFF_CONFIG_DIR`, `CODEBUFF_CONFIG_DIR`, `FREEBUFF_HOME`, or `FREEBUFF_SESSION_ID`) are read. Only a chat for the current repository path is copied. The subject is the first user prompt line (or session title from `chat-meta.json`), and the body is the last assistant text response.
+- Qwen Code: Transcript logs from `~/.qwen/projects/<encoded>/chats/` (or `QWEN_HOME`, `QWEN_SESSION_ID`) are read. Auto-detection copies only a session whose project path matches the current repository. The subject is the latest user prompt line, and the body is the last assistant text response.
+- Cursor: Transcript logs from `~/.cursor/projects/<encoded>/agent-transcripts/` (or `CURSOR_HOME`, `CURSOR_SESSION_ID`) are read. Auto-detection copies only a session whose project path matches the current repository. The subject is the latest user prompt line, and the body is the last assistant text response.
+- Continue: Session files from `~/.continue/sessions/` (or `CONTINUE_GLOBAL_DIR`, `CONTINUE_SESSION_ID`) are read. Auto-detection matches `workspaceDirectory` to the current repository. The subject is the session title or latest user prompt line, and the body is the last assistant text response.
+- Kilo: Sessions from `~/.local/share/kilo/kilo.db` (or `KILO_HOME`, `KILO_DB`, `KILO_SESSION_ID`) are read. Auto-detection matches the session directory to the current repository. The subject is the session title or latest user prompt line, and the body is the last assistant text response.
 - Custom harness: `--hn` (or `mm hn`) copies a message from a file given with `--hn-input <FILE>`. Plain text: the first line is the subject; the rest is the body. A JSON or JSONL chat file works too: the last assistant message is copied, with its first line as the subject (for example a graff `.session.json` or `.transcript.jsonl` file). `mm hn` without `--hn-input` stops with an error instead of falling back. This lets any other agent or script supply the message.
 - `-os`, `-cs`, and `-as` let you choose from the five most recent OpenCode, Codex, or Antigravity sessions. The picker shows the session ID and title (or the first 32 characters of its first user prompt). OpenCode lists the current project; Codex and Antigravity list all projects. Add `--print` to preview without committing.
-- `--agy-session <ID>`, `--claude-session <ID>`, `--codex-session <ID>`, `--devin-session <ID>`, `--freebuff-session <ID>`, or `--chat-session <ID>` selects a specific session or transcript path.
+- `--agy-session <ID>`, `--claude-session <ID>`, `--codex-session <ID>`, `--devin-session <ID>`, `--freebuff-session <ID>`, `--qwen-session <ID>`, `--cursor-session <ID>`, `--continue-session <ID>`, `--kilo-session <ID>`, or `--chat-session <ID>` selects a specific session or transcript path.
 - `--message` overrides the subject; the copied message remains the body.
 - User file URIs like `file:///Users/user/...` are sanitized to `~/...` to prevent leaking local user names, and references to the current repository directory are sanitized to `./`.
 - When Conventional Commits are enabled, commitlint rules shape the copied chat subject: inferring a missing conventional `type:` prefix from git changes, formatting casing, stripping forbidden trailing full stops, and fitting length limits. The assistant body is copied intact.

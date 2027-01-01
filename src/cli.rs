@@ -65,8 +65,8 @@ Usage:
 
 Long option names may be written without the leading `--`, so `mm codex -p`
 is the same as `mm --codex --print`. Assistant names (opencode, oc, agy,
-antigravity, claude, claudecode, cc, codex, devin, codeium, freebuff, codebuff, hn) select a
-chat source just like their flags.
+antigravity, claude, claudecode, cc, codex, devin, codeium, freebuff, codebuff,
+qwen, cursor, continue, kilo, hn) select a chat source just like their flags.
 
 By default, staged changes are used. If nothing is staged, all changes (including
 untracked files) are automatically staged and committed. Set {\"autoAdd\": false}
@@ -81,14 +81,18 @@ Messages follow Conventional Commits by default. Add `mm.json` with
 {\"autoAdd\": false} to disable automatically staging all changes when none are staged.
 
 Pass --chat to copy the title and last assistant message from the current
-OpenCode, Antigravity, Claude Code, Codex, Devin, or Freebuff session instead; chat messages are not
-reshaped by commitlint. If copying from chat fails, mm automatically falls back
-to auto commit message generation. Use --chat-session <ID> to select a different
-session, --opencode to copy from OpenCode, --agy to copy from Antigravity, --claude
-(or --claudecode) to copy from Claude Code, --codex to copy from Codex, --devin to copy from
-Devin / Codeium, or --freebuff to copy from Freebuff / Codebuff. Use --hn with
---hn-input <FILE> to copy a message from a custom harness. The file may be plain text, JSON, or JSONL.
-Claude Code and Codex auto-detection copy only sessions whose project path matches the current repository.
+OpenCode, Antigravity, Claude Code, Codex, Devin, Freebuff, Qwen Code, Cursor,
+Continue, or Kilo session instead; chat messages are not reshaped by commitlint.
+If copying from chat fails, mm automatically falls back to auto commit message
+generation. Use --chat-session <ID> to select a different session, --opencode to
+copy from OpenCode, --agy to copy from Antigravity, --claude (or --claudecode) to
+copy from Claude Code, --codex to copy from Codex, --devin to copy from Devin /
+Codeium, --freebuff to copy from Freebuff / Codebuff, --qwen to copy from Qwen
+Code, --cursor to copy from Cursor, --continue to copy from Continue, or --kilo
+to copy from Kilo. Use --hn with --hn-input <FILE> to copy a message from a
+custom harness. The file may be plain text, JSON, or JSONL. Claude Code, Codex,
+Qwen Code, Cursor, Continue, and Kilo auto-detection copy only sessions whose
+project path matches the current repository.
 
 Options:
       --completions <SHELL> # Print a completion script for bash, zsh, or fish
@@ -98,7 +102,7 @@ Options:
       --json # Print the message as JSON and exit without committing
   -d, --dry-run # Alias for --print
   -m, --message <MSG> # Merge the generated description (or override a chat subject)
-      --chat # Copy the chat title and last message (OpenCode, Antigravity, Claude Code, Codex, Devin, or Freebuff)
+      --chat # Copy the chat title and last message (OpenCode, Antigravity, Claude Code, Codex, Devin, Freebuff, Qwen Code, Cursor, Continue, or Kilo)
       --chat-session <ID> # Use a specific session ID or transcript path (implies --chat)
       -os # Choose from the five most recent OpenCode sessions
       -o, --opencode, --oc # Copy the OpenCode session title and last message (implies --chat)
@@ -114,6 +118,14 @@ Options:
       --devin-session <ID> # Use a specific Devin / Codeium session (implies --devin)
       --freebuff, --codebuff # Copy the Freebuff / Codebuff last log commit message (implies --chat)
       --freebuff-session <ID> # Use a specific Freebuff / Codebuff session (implies --freebuff)
+      --qwen # Copy the Qwen Code last log commit message (implies --chat)
+      --qwen-session <ID> # Use a specific Qwen Code session (implies --qwen)
+      --cursor # Copy the Cursor last log commit message (implies --chat)
+      --cursor-session <ID> # Use a specific Cursor session (implies --cursor)
+      --continue # Copy the Continue last log commit message (implies --chat)
+      --continue-session <ID> # Use a specific Continue session (implies --continue)
+      --kilo # Copy the Kilo last log commit message (implies --chat)
+      --kilo-session <ID> # Use a specific Kilo session (implies --kilo)
       --hn # Copy a message from a custom harness (implies --chat)
       --hn-input <FILE> # Read a plain-text, JSON, or JSONL message file (implies --hn)
   -c, --config <FILE> # Use this commitlint configuration instead of searching
@@ -139,6 +151,10 @@ Examples:
   mm codex --print # Same as `mm --codex --print`
   mm --devin --print # Preview the message copied from Devin's last log
   mm --freebuff --print # Preview the message copied from Freebuff's last log
+  mm --qwen --print # Preview the message copied from Qwen Code's last log
+  mm --cursor --print # Preview the message copied from Cursor's last log
+  mm --continue --print # Preview the message copied from Continue's last log
+  mm --kilo --print # Preview the message copied from Kilo's last log
   mm hn --hn-input msg.txt --print # Preview a message from a custom harness
   mm -m 'JIRA-1: fix' # Keep the existing prefix/description
   mm --completions zsh > ~/.zfunc/_mm # Install zsh completions
@@ -177,6 +193,14 @@ pub(crate) const BARE_OPTIONS: &[&str] = &[
     "codebuff",
     "freebuff-session",
     "codebuff-session",
+    "qwen",
+    "qwen-session",
+    "cursor",
+    "cursor-session",
+    "continue",
+    "continue-session",
+    "kilo",
+    "kilo-session",
     "hn",
     "hn-input",
     "config",
@@ -299,6 +323,42 @@ pub fn parse_args(args: &[String]) -> Result<Command, String> {
                 select_agent(&mut options, chat::Agent::Freebuff);
                 options.chat_session = Some(value.clone());
             }
+            "--qwen" => select_agent(&mut options, chat::Agent::Qwen),
+            "--qwen-session" => {
+                index += 1;
+                let value = args
+                    .get(index)
+                    .ok_or_else(|| format!("`{arg}` requires a value"))?;
+                select_agent(&mut options, chat::Agent::Qwen);
+                options.chat_session = Some(value.clone());
+            }
+            "--cursor" => select_agent(&mut options, chat::Agent::Cursor),
+            "--cursor-session" => {
+                index += 1;
+                let value = args
+                    .get(index)
+                    .ok_or_else(|| format!("`{arg}` requires a value"))?;
+                select_agent(&mut options, chat::Agent::Cursor);
+                options.chat_session = Some(value.clone());
+            }
+            "--continue" => select_agent(&mut options, chat::Agent::Continue),
+            "--continue-session" => {
+                index += 1;
+                let value = args
+                    .get(index)
+                    .ok_or_else(|| format!("`{arg}` requires a value"))?;
+                select_agent(&mut options, chat::Agent::Continue);
+                options.chat_session = Some(value.clone());
+            }
+            "--kilo" => select_agent(&mut options, chat::Agent::Kilo),
+            "--kilo-session" => {
+                index += 1;
+                let value = args
+                    .get(index)
+                    .ok_or_else(|| format!("`{arg}` requires a value"))?;
+                select_agent(&mut options, chat::Agent::Kilo);
+                options.chat_session = Some(value.clone());
+            }
             "--hn" => select_agent(&mut options, chat::Agent::Harness),
             "--hn-input" => {
                 index += 1;
@@ -372,6 +432,26 @@ pub fn parse_args(args: &[String]) -> Result<Command, String> {
                 select_agent(&mut options, chat::Agent::Freebuff);
                 options.chat = true;
                 options.chat_session = Some(arg["--codebuff-session=".len()..].to_string());
+            }
+            _ if arg.starts_with("--qwen-session=") => {
+                select_agent(&mut options, chat::Agent::Qwen);
+                options.chat = true;
+                options.chat_session = Some(arg["--qwen-session=".len()..].to_string());
+            }
+            _ if arg.starts_with("--cursor-session=") => {
+                select_agent(&mut options, chat::Agent::Cursor);
+                options.chat = true;
+                options.chat_session = Some(arg["--cursor-session=".len()..].to_string());
+            }
+            _ if arg.starts_with("--continue-session=") => {
+                select_agent(&mut options, chat::Agent::Continue);
+                options.chat = true;
+                options.chat_session = Some(arg["--continue-session=".len()..].to_string());
+            }
+            _ if arg.starts_with("--kilo-session=") => {
+                select_agent(&mut options, chat::Agent::Kilo);
+                options.chat = true;
+                options.chat_session = Some(arg["--kilo-session=".len()..].to_string());
             }
             _ if arg.starts_with("--hn-input=") => {
                 select_agent(&mut options, chat::Agent::Harness);
@@ -825,6 +905,10 @@ mod tests {
             ("--codeium", chat::Agent::Devin),
             ("--freebuff", chat::Agent::Freebuff),
             ("--codebuff", chat::Agent::Freebuff),
+            ("--qwen", chat::Agent::Qwen),
+            ("--cursor", chat::Agent::Cursor),
+            ("--continue", chat::Agent::Continue),
+            ("--kilo", chat::Agent::Kilo),
             ("--hn", chat::Agent::Harness),
         ] {
             assert_eq!(
@@ -994,6 +1078,27 @@ mod tests {
             })
         );
 
+        for (flag, agent) in [
+            ("--qwen-session", chat::Agent::Qwen),
+            ("--cursor-session", chat::Agent::Cursor),
+            ("--continue-session", chat::Agent::Continue),
+            ("--kilo-session", chat::Agent::Kilo),
+        ] {
+            let with_space = parse_args(&args(&[flag, "sess_test"])).unwrap();
+            let with_equals = parse_args(&args(&[&format!("{flag}=sess_test")])).unwrap();
+            assert_eq!(with_space, with_equals, "{flag}");
+            assert_eq!(
+                with_space,
+                Command::Run(Options {
+                    chat: true,
+                    agent: Some(agent),
+                    chat_session: Some("sess_test".to_string()),
+                    ..Options::default()
+                }),
+                "{flag}"
+            );
+        }
+
         let harness_space = parse_args(&args(&["--hn-input", "msg.txt"])).unwrap();
         let harness_equals = parse_args(&args(&["--hn-input=msg.txt"])).unwrap();
         assert_eq!(harness_space, harness_equals);
@@ -1023,6 +1128,10 @@ mod tests {
             ("codeium", chat::Agent::Devin),
             ("freebuff", chat::Agent::Freebuff),
             ("codebuff", chat::Agent::Freebuff),
+            ("qwen", chat::Agent::Qwen),
+            ("cursor", chat::Agent::Cursor),
+            ("continue", chat::Agent::Continue),
+            ("kilo", chat::Agent::Kilo),
             ("hn", chat::Agent::Harness),
         ] {
             assert_eq!(
@@ -1099,6 +1208,10 @@ mod tests {
         assert!(parse_args(&args(&["--codeium-session"])).is_err());
         assert!(parse_args(&args(&["--freebuff-session"])).is_err());
         assert!(parse_args(&args(&["--codebuff-session"])).is_err());
+        assert!(parse_args(&args(&["--qwen-session"])).is_err());
+        assert!(parse_args(&args(&["--cursor-session"])).is_err());
+        assert!(parse_args(&args(&["--continue-session"])).is_err());
+        assert!(parse_args(&args(&["--kilo-session"])).is_err());
     }
 
     #[test]

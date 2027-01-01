@@ -1,5 +1,15 @@
 # CHANGELOG
 
+## 0.2.16 - 2027-01-01
+
+- Support OpenCode v2 SQLite database sessions (`opencode.db`) alongside v1 storage sessions.
+- Append a path hint when all changed files share one directory.
+- Add Qwen Code chat support (`--qwen`, `--qwen-session`, `QWEN_HOME`, `QWEN_SESSION_ID`).
+- Add Cursor chat support (`--cursor`, `--cursor-session`, `CURSOR_HOME`, `CURSOR_SESSION_ID`).
+- Add Continue chat support (`--continue`, `--continue-session`, `CONTINUE_GLOBAL_DIR`, `CONTINUE_SESSION_ID`).
+- Add Kilo chat support (`--kilo`, `--kilo-session`, `KILO_HOME`, `KILO_DB`, `KILO_SESSION_ID`).
+- Improve performance with chunked `memmem` scanning in chat log search and `memchr` line splitting in Git parsing.
+
 ## 0.2.15 - 2026-12-25
 
 - Sync the in-repo Homebrew formula with the latest release assets.

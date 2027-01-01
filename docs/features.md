@@ -47,6 +47,10 @@ For AI-assisted workflows, `mm --chat` copies session titles, user prompts, and 
 | Freebuff / Codebuff | `--freebuff`, `--codebuff`, `--freebuff-session <ID>` | Reads `chat-messages.json` and `chat-meta.json` from `~/.config/manicode/projects/` or repository-local `.freebuff/chats/`. |
 | Custom harness | `--hn`, `--hn-input <FILE>` | Reads a plain-text, JSON, or JSONL file. Plain text: first line is the subject, rest is the body. JSON/JSONL: the last assistant message is copied. `--hn-input` is required. |
 | OpenCode | `-o`, `--opencode`, `--oc`, `--chat-session <ID>` | Shells out to `opencode session export <id>`, prioritizing completed compaction summaries and text blocks. |
+| Qwen Code | `--qwen`, `--qwen-session <ID>` | Reads JSONL transcripts from `~/.qwen/projects/<encoded>/chats/` or `QWEN_HOME`. |
+| Cursor | `--cursor`, `--cursor-session <ID>` | Reads JSONL transcripts from `~/.cursor/projects/<encoded>/agent-transcripts/` or `CURSOR_HOME`. |
+| Continue | `--continue`, `--continue-session <ID>` | Reads session JSON from `~/.continue/sessions/` or `CONTINUE_GLOBAL_DIR`, matching `workspaceDirectory`. |
+| Kilo | `--kilo`, `--kilo-session <ID>` | Reads sessions from `~/.local/share/kilo/kilo.db` via the `sqlite3` CLI (`KILO_HOME`, `KILO_DB`). |
 
 ## 3. Real-Time Multi-Project Path Auto-Detection
 
@@ -58,6 +62,10 @@ When working across multiple repositories simultaneously in real time, `mm` accu
 - Codex: Matches the repository working directory in `session_meta.payload.cwd`, `session_index.jsonl` directory mappings, and deep streaming scans of `.jsonl`/`.jsonl.zst` rollouts.
 - Devin / Cascade: Matches `working_directory` in the Devin CLI SQLite session database, inspects session metadata worktrees, and scans recent transcripts for the repository root across ATIF JSON, JSONL logs, and Markdown trajectories.
 - Freebuff / Codebuff: Resolves repository IDs via `.freebuff/project-id` / `.codebuff/project-id`, project folder names under `~/.config/manicode/projects/`, `chat-meta.json`, and deep chat transcript scans. Copying uses only a chat recorded for the current repository path; other projects' chats are not copied.
+- Qwen Code: Matches encoded project folders under `~/.qwen/projects/` and reads `chats/*.jsonl`.
+- Cursor: Matches encoded project folders (both with and without a leading dash) under `~/.cursor/projects/` and reads `agent-transcripts/<session>/<session>.jsonl`.
+- Continue: Reads `sessions/*.json` under `~/.continue/` and matches `workspaceDirectory` to the repository.
+- Kilo: Queries the Kilo SQLite `session` table via `sqlite3` and matches `directory` to the repository.
 
 ### Robust Path Scoping & Matching
 

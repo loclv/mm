@@ -2,16 +2,25 @@
 
 This document collects planned tasks, feature ideas, and architectural enhancements for `mm`.
 
-`mm` is a fast, deterministic, path-based Conventional Commit CLI built in Rust. It operates with zero AI and zero network calls, generating structured commits from file changes and extracting commit messages from AI agent transcripts (OpenCode, Antigravity, Claude Code, Codex).
+`mm` is a fast, deterministic, path-based Conventional Commit CLI built in Rust. It operates with zero AI and zero network calls, generating structured commits from file changes and extracting commit messages from AI agent transcripts (OpenCode, Antigravity, Claude Code, Codex, Devin / Codeium, Freebuff / Codebuff, Qwen Code, Cursor, Continue, and Kilo).
 
 ## 1. AI Agent Transcripts & Providers
 
 Expand and refine transcript parsing for developer AI environments.
 
-- [ ] Cursor IDE Support `[Priority: High]`
+- [x] Cursor IDE Support `[Priority: High]`
   - Parse chat transcripts from Cursor workspace storage / state databases.
   - Auto-detect when working inside Cursor sessions.
   - CLI flags: `--cursor`, `--cursor-session <ID>`.
+- [x] Qwen Code Support `[Priority: Medium]`
+  - Parse JSONL transcripts from `~/.qwen/projects/`.
+  - CLI flags: `--qwen`, `--qwen-session <ID>`.
+- [x] Continue Support `[Priority: Medium]`
+  - Parse session JSON from `~/.continue/sessions/`.
+  - CLI flags: `--continue`, `--continue-session <ID>`.
+- [x] Kilo Support `[Priority: Medium]`
+  - Read sessions from the Kilo SQLite database.
+  - CLI flags: `--kilo`, `--kilo-session <ID>`.
 - [x] Devin / Codeium Support `[Priority: Medium]`
   - Support reading Cascade / Devin transcript logs.
   - CLI flags: `--devin`, `--devin-session <ID>`.
