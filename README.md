@@ -127,7 +127,7 @@ for macOS/zsh installation, the complete command reference, and troubleshooting.
 
 Generated headers follow the
 [Conventional Commits specification](https://www.conventionalcommits.org/en/v1.0.0/#specification)
-by default, for example `feat: create foo.rs` or `chore: update 5 files, path: src/main.rs...`. When
+by default, for example `feat: create foo.rs`, `feat: create 5 files, path: src/new/`, or `chore: update 5 files, path: src/main.rs...`. When
 no type can be inferred, `mm` uses `chore`.
 
 To disable the convention, add `mm.json` in the project (the file is searched
@@ -283,7 +283,7 @@ mm --print
   `chore: delete old.txt`, `chore: rename a.rs to b.rs`
 - Two to four files: names are listed grouped by action, e.g. `update src/main.rs and src/lib.rs`
   or `docs: update guide.md and create api.md`
-- Five or more files: counts are used with a first-path hint, e.g. `update 5 files, path: src/main.rs...`
+- Five or more files: counts are used with a path hint: the shared directory when all files are in one directory (`create 5 files, path: src/new/`), otherwise the first path (`update 5 files, path: src/main.rs...`)
 - When generating automatically, the message body is built from the diff. Each part
   is truncated to 256 characters with `...` when longer:
   - README text: when the root `README.md` is modified together with other files, the

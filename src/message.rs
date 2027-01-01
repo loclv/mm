@@ -94,10 +94,28 @@ fn format_one(action: &str, count: usize) -> String {
     format!("{action} {count} file{}", plural_s(count))
 }
 
+/// Directory shared by every change, when all changes are inside one
+/// directory other than the repository root.
+fn shared_directory(changes: &[FileChange]) -> Option<String> {
+    let first = split_path(&changes.first()?.from);
+
+    if first.at_root {
+        return None;
+    }
+
+    let all_inside = changes.iter().all(|change| {
+        let split = split_path(&change.from);
+        !split.at_root && split.dir_path == first.dir_path
+    });
+
+    all_inside.then_some(first.dir_path)
+}
+
 /// Describe changes using counts for each action.
 ///
-/// A counted summary cannot name every file, so the first changed path is
-/// appended as a hint, e.g. `update 5 files, path: src/main.rs...`.
+/// A counted summary cannot name every file, so a hint is appended: the shared
+/// directory when all changes are in one directory (e.g. `path: src/new/`),
+/// otherwise the first changed path (e.g. `path: src/main.rs...`).
 pub fn count_files_desc(changes: &[FileChange]) -> String {
     let messages: Vec<String> = count_by_action(changes)
         .iter()
@@ -106,7 +124,12 @@ pub fn count_files_desc(changes: &[FileChange]) -> String {
 
     let mut description = join(&messages);
 
-    if let Some(first) = changes.first() {
+    if let Some(directory) = shared_directory(changes) {
+        description = format!(
+            "{description}, path: {}",
+            friendly_file(&format!("{directory}/"))
+        );
+    } else if let Some(first) = changes.first() {
         description = format!("{description}, path: {}...", friendly_file(&first.from));
     }
 
@@ -232,7 +255,7 @@ mod tests {
 
         assert_eq!(
             count_files_desc(&changes),
-            "update 1 file and create 1 file, path: src/main.rs..."
+            "update 1 file and create 1 file, path: src/"
         );
     }
 
@@ -272,7 +295,16 @@ mod tests {
 
         assert_eq!(
             count_files_desc(&changes),
-            "move 1 file, rename 1 file and move and rename 1 file, path: a/foo.rs..."
+            "move 1 file, rename 1 file and move and rename 1 file, path: a/"
+        );
+
+        let mixed = [
+            change('R', "a/foo.rs", "b/foo.rs"),
+            change('R', "c/bar.rs", "c/baz.rs"),
+        ];
+        assert_eq!(
+            count_files_desc(&mixed),
+            "move 1 file and rename 1 file, path: a/foo.rs..."
         );
     }
 

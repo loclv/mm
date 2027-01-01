@@ -201,7 +201,7 @@ by default:
 - Two to four files: names are listed grouped by action, for example
   `chore: update src/main.rs and src/lib.rs` or `docs: update guide.md and create api.md`.
 
-- Five or more files: counts are used with a hint to the first changed path, for example `chore: update 5 files, path: src/main.rs...`.
+- Five or more files: counts are used with a path hint: the shared directory when all files are in one directory, otherwise the first changed path. For example `feat: create 5 files, path: src/new/` or `chore: update 5 files, path: src/main.rs...`.
 
 - Types come from the path: docs, tests, CI, dependencies (`build(deps)`), build
   files, and configuration (`chore`).
@@ -256,7 +256,7 @@ unrelated: it overrides the commitlint configuration file.
 
 `mm` can extract the commit message directly from local assistant chats:
 
-- OpenCode: OpenCode exports sessions using its `opencode` CLI. When `mm` runs inside an OpenCode session, `OPENCODE_SESSION_ID` identifies the current chat. Pass `--opencode` / `--oc` / `-o` to force OpenCode when other assistant logs are also present.
+- OpenCode: OpenCode exports sessions using its `opencode` CLI. When `mm` runs inside an OpenCode session, `OPENCODE_SESSION_ID` identifies the current chat. Auto-detection reads sessions matching the repository from v1 storage JSON and the v2 SQLite database (`opencode.db`, via the `sqlite3` CLI; override the path with `OPENCODE_DB`). Pass `--opencode` / `--oc` / `-o` to force OpenCode when other assistant logs are also present.
 - Antigravity: Antigravity saves conversation transcripts in `~/.gemini/antigravity-ide/brain/<ID>/.system_generated/logs/transcript.jsonl`. When running inside Antigravity (or when `ANTIGRAVITY_CONVERSATION_ID` is set), or via `--agy`, `mm` reads the conversation log.
 - Claude Code: Claude Code saves session transcripts in `~/.claude/projects/<encoded-project-path>/<session-id>.jsonl` (or under `CLAUDE_CONFIG_DIR`). When running inside Claude Code (or when `CLAUDE_SESSION_ID` is set), or via `--claude` / `--claudecode` / `--cc`, `mm` reads the session log. Auto-detection copies only a session whose project path matches the current repository.
 - Codex: OpenAI Codex saves session transcripts in `~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl.zst` (or `.jsonl`, under `CODEX_HOME`). When running inside Codex (or when `CODEX_SESSION_ID` is set), or via `--codex`, `mm` reads the session log. Auto-detection copies only a session whose project path matches the current repository.

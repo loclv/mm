@@ -207,6 +207,9 @@ impl Agent {
             Agent::Freebuff => load_freebuff(path, session_id, repo_root),
             Agent::Harness => load_harness(path, session_id),
             Agent::OpenCode => {
+                if path.extension().and_then(|ext| ext.to_str()) == Some("db") {
+                    return load_opencode(Some(session_id), repo_root, false);
+                }
                 let bytes =
                     fs::read(path).map_err(|e| format!("could not read OpenCode session: {e}"))?;
                 let value: Value = serde_json::from_slice(&bytes)
@@ -4863,16 +4866,37 @@ fn chat_from_text(text: &str, session_id: &str) -> Result<ChatMessage, String> {
 }
 
 /// Find the newest stored OpenCode session belonging to this repository.
+///
+/// OpenCode v1 keeps session JSON files under `storage/`; OpenCode v2 keeps
+/// sessions in the SQLite database `opencode.db`. Both stores are checked and
+/// the newest matching session wins.
 fn find_matching_opencode_log(root: &Path) -> Option<(String, PathBuf)> {
+    let canonical_root = fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+    let storage_candidate = opencode_storage_candidate(&canonical_root);
+    let db_candidate = opencode_db_path().and_then(|db| {
+        find_opencode_db_session(&db, root, &canonical_root)
+            .map(|(id, updated)| (id, db.clone(), updated))
+    });
+
+    match (storage_candidate, db_candidate) {
+        (Some((id, path, modified)), Some((db_id, db_path, updated))) => {
+            if updated > modified {
+                Some((db_id, db_path))
+            } else {
+                Some((id, path))
+            }
+        }
+        (Some((id, path, _)), None) => Some((id, path)),
+        (None, Some((id, path, _))) => Some((id, path)),
+        (None, None) => None,
+    }
+}
+
+/// Newest OpenCode v1 session JSON for this repository.
+fn opencode_storage_candidate(canonical_root: &Path) -> Option<(String, PathBuf, SystemTime)> {
     let storage = std::env::var_os("OPENCODE_STORAGE_DIR")
         .map(PathBuf::from)
-        .or_else(|| {
-            std::env::var_os("XDG_DATA_HOME")
-                .map(PathBuf::from)
-                .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share")))
-                .map(|dir| dir.join("opencode/storage"))
-        })?;
-    let canonical_root = fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+        .or_else(|| opencode_data_dir().map(|dir| dir.join("storage")))?;
     let mut candidates = Vec::new();
     for entry in fs::read_dir(storage.join("project")).ok()?.flatten() {
         let Ok(bytes) = fs::read(entry.path()) else {
@@ -4912,7 +4936,118 @@ fn find_matching_opencode_log(root: &Path) -> Option<(String, PathBuf)> {
     candidates
         .into_iter()
         .next()
-        .map(|(_, id, path)| (id, path))
+        .map(|(modified, id, path)| (id, path, modified))
+}
+
+/// OpenCode data directory (`~/.local/share/opencode` by default).
+fn opencode_data_dir() -> Option<PathBuf> {
+    if let Some(storage) = std::env::var_os("OPENCODE_STORAGE_DIR") {
+        let path = PathBuf::from(storage);
+        if let Some(parent) = path.parent() {
+            return Some(parent.to_path_buf());
+        }
+    }
+    std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share")))
+        .map(|dir| dir.join("opencode"))
+}
+
+/// Path to the OpenCode SQLite database, honoring `OPENCODE_DB`.
+fn opencode_db_path() -> Option<PathBuf> {
+    let data_dir = opencode_data_dir();
+    if let Some(db) = std::env::var_os("OPENCODE_DB") {
+        let db = db.to_string_lossy();
+        if db != ":memory:" && !db.is_empty() {
+            let path = PathBuf::from(db.as_ref());
+            let path = if path.is_absolute() {
+                path
+            } else {
+                data_dir.unwrap_or_default().join(path)
+            };
+            return path.is_file().then_some(path);
+        }
+        return None;
+    }
+    let dir = data_dir?;
+    let default = dir.join("opencode.db");
+    if default.is_file() {
+        return Some(default);
+    }
+    let entries = fs::read_dir(&dir).ok()?;
+    entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+                return false;
+            };
+            name.starts_with("opencode-") && name.ends_with(".db") && path.is_file()
+        })
+        .max_by_key(|path| {
+            fs::metadata(path)
+                .and_then(|m| m.modified())
+                .unwrap_or(UNIX_EPOCH)
+        })
+}
+
+/// Newest OpenCode v2 session in the SQLite database for this repository.
+fn find_opencode_db_session(
+    db: &Path,
+    root: &Path,
+    canonical_root: &Path,
+) -> Option<(String, SystemTime)> {
+    let root_str = root.display().to_string();
+    let canonical_str = canonical_root.display().to_string();
+    let mut best: Option<(String, u64)> = None;
+    for table in ["session_v2", "session"] {
+        let sql =
+            format!("SELECT id, directory, time_updated FROM {table} ORDER BY time_updated DESC;");
+        let output = Command::new("sqlite3")
+            .arg("-json")
+            .arg(db)
+            .arg(&sql)
+            .output();
+        let Ok(output) = output else {
+            continue;
+        };
+        if !output.status.success() {
+            continue;
+        }
+        let text = String::from_utf8_lossy(&output.stdout);
+        let trimmed = text.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let Ok(rows) = serde_json::from_str::<Vec<Value>>(trimmed) else {
+            continue;
+        };
+        for row in rows {
+            let Some(id) = row.get("id").and_then(Value::as_str) else {
+                continue;
+            };
+            let directory = row
+                .get("directory")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim_end_matches('/');
+            let matches = directory == root_str
+                || directory == canonical_str
+                || fs::canonicalize(directory)
+                    .map(|path| path == canonical_root)
+                    .unwrap_or(false);
+            if !matches {
+                continue;
+            }
+            let updated = row.get("time_updated").and_then(Value::as_u64).unwrap_or(0);
+            if best.as_ref().is_none_or(|(_, current)| updated > *current) {
+                best = Some((id.to_string(), updated));
+            }
+            break;
+        }
+    }
+
+    best.map(|(id, updated)| (id, UNIX_EPOCH + std::time::Duration::from_millis(updated)))
 }
 
 /// Load the current OpenCode session through `opencode session export`.

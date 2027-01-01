@@ -17,7 +17,7 @@ When run in standard mode (`mm`), the CLI inspects local repository changes via 
     - General maintenance & multi-directory updates: `chore`
 - Smart Counting & Single-File Naming:
   - Concise single-file subjects: `feat: create src/cli.rs` or `docs: update README.md`.
-  - Counted multi-file summaries with a first-path hint: `chore: update 5 files, path: src/main.rs...`.
+  - Counted multi-file summaries with a path hint: the shared directory when all files are in one directory (`feat: create 5 files, path: src/new/`), otherwise the first path (`chore: update 5 files, path: src/main.rs...`).
 - Change Selection & Automatic Staging:
   - Prioritizes staged changes when present.
   - Automatically stages all changes (including untracked files) by default (`autoAdd: true`).
@@ -53,7 +53,7 @@ For AI-assisted workflows, `mm --chat` copies session titles, user prompts, and 
 When working across multiple repositories simultaneously in real time, `mm` accurately pairs each repository with its corresponding AI session across all supported agent harnesses:
 
 - Antigravity: Resolves sessions via `conversation_summaries.db` workspace URIs and streams `transcript.jsonl` matching the repository path.
-- OpenCode: Auto-detects matching sessions by checking OpenCode storage project configurations (`storage/project/*.json` worktrees) and CLI session lists against the repository root.
+- OpenCode: Auto-detects matching sessions by checking OpenCode v1 storage project configurations (`storage/project/*.json` worktrees), the v2 SQLite database (`opencode.db`, via the `sqlite3` CLI), and CLI session lists against the repository root.
 - Claude Code: Matches encoded project directories (`~/.claude/projects/<encoded-path>`), `history.jsonl` project records, and recursive session transcript contents.
 - Codex: Matches the repository working directory in `session_meta.payload.cwd`, `session_index.jsonl` directory mappings, and deep streaming scans of `.jsonl`/`.jsonl.zst` rollouts.
 - Devin / Cascade: Matches `working_directory` in the Devin CLI SQLite session database, inspects session metadata worktrees, and scans recent transcripts for the repository root across ATIF JSON, JSONL logs, and Markdown trajectories.

@@ -58,7 +58,8 @@ Chat mode falls back to the full path-based pipeline if copying from chat fails.
   - OpenCode: shells out to `opencode session export <id>` and parses its JSON.
     `--opencode` / `--oc` / `-o` forces OpenCode when other agent logs are also present.
     Auto-detection prioritizes sessions matching the repository working directory
-    (via storage projects/sessions or session list).
+    from OpenCode v1 storage JSON (`storage/project`) and the v2 SQLite database
+    (`opencode.db`, queried with the `sqlite3` CLI; `OPENCODE_DB` overrides the path).
     `--chat` uses the session title as the subject and copies the last assistant
     message as the body, matching OpenCode's `/copy`; a completed compaction
     summary wins when it is the last message. Only `text` parts are joined with

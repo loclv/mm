@@ -814,7 +814,7 @@ mod tests {
 
         assert_eq!(
             generate_msg(&changes, None).unwrap(),
-            "chore: update 5 files, path: src/file0.rs..."
+            "chore: update 5 files, path: src/"
         );
     }
 
@@ -829,11 +829,11 @@ mod tests {
 
         assert_eq!(
             generate_msg(&created, None).unwrap(),
-            "feat: create 5 files, path: src/file0.rs..."
+            "feat: create 5 files, path: src/"
         );
         assert_eq!(
             generate_msg(&docs, None).unwrap(),
-            "docs: update 5 files, path: docs/doc0.md..."
+            "docs: update 5 files, path: docs/"
         );
     }
 

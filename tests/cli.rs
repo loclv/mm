@@ -1943,6 +1943,84 @@ fn chat_auto_detects_opencode_by_project_path_among_multiple_projects() {
     let _ = fs::remove_dir_all(empty_brain);
 }
 
+#[cfg(unix)]
+#[test]
+fn chat_auto_detects_opencode_v2_database_session() {
+    let repo = Repo::new();
+    repo.write("foo.txt", "new\n");
+    repo.git(&["add", "foo.txt"]);
+
+    let opencode_dir =
+        std::env::temp_dir().join(format!("mm-test-opencode-db-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&opencode_dir);
+    fs::create_dir_all(&opencode_dir).unwrap();
+    let db = opencode_dir.join("opencode.db");
+
+    let directory = repo.path().to_string_lossy().replace('\'', "''");
+    let sql = format!(
+        "CREATE TABLE session_v2 (id TEXT PRIMARY KEY, directory TEXT NOT NULL, title TEXT, time_updated INTEGER NOT NULL);\n\
+         INSERT INTO session_v2 (id, directory, title, time_updated) VALUES ('ses_v2_db', '{directory}', 'Copy from OpenCode v2', 100);\n"
+    );
+    let Ok(status) = Command::new("sqlite3").arg(&db).arg(&sql).status() else {
+        // sqlite3 is optional; skip when the CLI is not installed.
+        let _ = fs::remove_dir_all(opencode_dir);
+        return;
+    };
+    if !status.success() {
+        let _ = fs::remove_dir_all(opencode_dir);
+        return;
+    }
+
+    let export = r#"{
+        "info": { "title": "Copy from OpenCode v2" },
+        "messages": [
+            { "type": "user", "text": "read the opencode database" },
+            { "type": "assistant", "content": [{ "type": "text", "text": "Loaded the OpenCode v2 session." }] }
+        ]
+    }"#;
+    let (bin, fixture) = fake_opencode(&repo, export);
+    let args_path = repo.path().join(".chat-args");
+    let empty_brain = std::env::temp_dir().join(format!(
+        "mm-test-empty-brain-opencode-db-{}",
+        std::process::id()
+    ));
+    fs::create_dir_all(&empty_brain).unwrap();
+    let path = format!(
+        "{}:{}",
+        bin.display(),
+        std::env::var("PATH").unwrap_or_default()
+    );
+
+    let output = repo.mm_with_env_and_remove(
+        &["--chat", "--print"],
+        &[
+            ("PATH", &path),
+            ("OPENCODE_DB", &db.to_string_lossy()),
+            ("MM_CHAT_FIXTURE", &fixture.to_string_lossy()),
+            ("MM_CHAT_ARGS", &args_path.to_string_lossy()),
+            ("ANTIGRAVITY_BRAIN_DIR", &empty_brain.to_string_lossy()),
+        ],
+        &[
+            "OPENCODE_SESSION_ID",
+            "OPENCODE_STORAGE_DIR",
+            "ANTIGRAVITY_CONVERSATION_ID",
+        ],
+    );
+
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(
+        stdout(&output),
+        "Copy from OpenCode v2\n\nLoaded the OpenCode v2 session."
+    );
+    assert_eq!(
+        fs::read_to_string(&args_path).expect("read fake opencode arguments"),
+        "session export ses_v2_db"
+    );
+
+    let _ = fs::remove_dir_all(opencode_dir);
+    let _ = fs::remove_dir_all(empty_brain);
+}
+
 #[test]
 fn chat_auto_detects_antigravity_when_project_path_is_deep_in_transcript() {
     let repo = Repo::new();
